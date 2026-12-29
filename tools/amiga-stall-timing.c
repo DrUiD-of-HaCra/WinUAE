@@ -1,4 +1,5 @@
 /* 040/060 address dependency probe. Only the 060 path accesses PCR.
+ * Add -DTEST_MOVE040 for the indexed MOVE load and store suite.
  * m68k-amigaos-gcc -m68040 -O2 -mcrt=nix20 -o StallTiming amiga-stall-timing.c
  */
 #include <exec/types.h>
@@ -62,6 +63,36 @@ static unsigned long name( void ) \
 // Measure empty.
 STALL_LOOP( empty, "" )
 
+#ifdef TEST_MOVE040
+
+// Read back a different longword after every store. The last case encodes
+// MOVE.L D4,(A0,D2.L) with a full extension and null base displacement.
+// Measure load_b.
+STALL_LOOP( load_b, "move.b 3(%%a0,%%d2.w),%0" )
+
+// Measure load_w.
+STALL_LOOP( load_w, "move.w 2(%%a0,%%d2.l*2),%0" )
+
+// Measure load_l.
+STALL_LOOP( load_l, "move.l (%%a0,%%d2.l*4),%0" )
+
+// Measure store_b.
+STALL_LOOP( store_b, "moveq #11,%%d4\n\tmove.b %%d4,3(%%a0,%%d2.w)\n\tmove.l (%%a0),%0" )
+
+// Measure store_w.
+STALL_LOOP( store_w, "moveq #11,%%d4\n\tmove.w %%d4,2(%%a0,%%d2.l*2)\n\tmove.l (%%a0),%0" )
+
+// Measure store_l.
+STALL_LOOP( store_l, "moveq #11,%%d4\n\tmove.l %%d4,(%%a0,%%d2.l*4)\n\tmove.l (%%a0),%0" )
+
+// Measure plain.
+STALL_LOOP( plain, "moveq #11,%%d4\n\tmove.l %%d4,(%%a0)\n\tmove.l (%%a0),%0" )
+
+// Measure full.
+STALL_LOOP( full, "moveq #11,%%d4\n\t .word 0x2184,0x2910\n\tmove.l (%%a0),%0" )
+
+#else
+
 // Measure other.
 STALL_LOOP( other, "move.l %%a0,%%a1\n\tmove.l (%%a0),%0" )
 
@@ -116,6 +147,8 @@ STALL_LOOP( word_gap, "add.l %%d4,%%d2\n\tswap %%d5\n\tswap %%d5\n\tmove.l (%%a0
 // Measure word free.
 STALL_LOOP( word_free, "add.l %%d4,%%d2\n\tswap %%d5\n\tswap %%d5\n\tswap %%d5\n\tmove.l (%%a0,%%d2.w),%0" )
 
+#endif
+
 // Warm the loop and validate the arithmetic before recording five samples.
 static int measure( const char *name, unsigned long (*loop)( void ), unsigned long expected )
 {
@@ -138,9 +171,20 @@ static int measure( const char *name, unsigned long (*loop)( void ), unsigned lo
     return 1;
 }
 
-// Confirm that every address form reads the same longword.
+// Check the result of each loop before accepting its timings.
 static int run_probes( void )
 {
+#ifdef TEST_MOVE040
+    return measure( "empty", empty, 0 ) &&
+           measure( "load_b", load_b, 7 ) &&
+           measure( "load_w", load_w, 7 ) &&
+           measure( "load_l", load_l, 7 ) &&
+           measure( "store_b", store_b, 11 ) &&
+           measure( "store_w", store_w, 11 ) &&
+           measure( "store_l", store_l, 11 ) &&
+           measure( "plain", plain, 11 ) &&
+           measure( "full", full, 11 );
+#else
     return measure( "empty", empty, 0 ) &&
            measure( "other", other, 7 ) &&
            measure( "base", base, 7 ) &&
@@ -160,6 +204,7 @@ static int run_probes( void )
            measure( "pair_gap", pair_gap, 7 ) &&
            measure( "word_gap", word_gap, 7 ) &&
            measure( "word_free", word_free, 7 );
+#endif
 }
 
 // Preserve PCR across scalar and superscalar measurements.

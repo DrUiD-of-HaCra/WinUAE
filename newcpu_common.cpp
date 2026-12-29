@@ -13,7 +13,7 @@
 #include "cpu_prefetch.h"
 #include "changeuse060.h"
 
-extensions060 ce_extensions060;
+extensions040_060 ce_extensions040_060;
 
 int get_cpu_model(void)
 {
@@ -607,9 +607,9 @@ uae_u32 REGPARAM2 x_get_disp_ea_ce020 (uae_u32 base, int idx)
 uae_u32 REGPARAM2 x_get_disp_ea_040(uae_u32 base, int idx)
 {
 	uae_u16 dp = next_iword_cache040();
-	if ( currprefs.cpu_model == 68060 && currprefs.cpu_cycle_exact )
+	if ( currprefs.cpu_cycle_exact )
 	{
-		ce_extensions060.index = dp;
+		ce_extensions040_060.index = dp;
 	}
 	int reg = (dp >> 12) & 15;
 	uae_s32 regd = regs.regs[reg];
@@ -1349,7 +1349,7 @@ int m68k_mull (uae_u32 opcode, uae_u32 src, uae_u16 extra)
 	}
 	if ( currprefs.cpu_model == 68060 && currprefs.cpu_cycle_exact )
 	{
-		ce_extensions060.multiply = extra;
+		ce_extensions040_060.multiply = extra;
 	}
 	if (extra & 0x800) {
 		/* signed */

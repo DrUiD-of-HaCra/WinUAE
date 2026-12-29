@@ -36,6 +36,7 @@
 #include "cpu_prefetch.h"
 #include "branch060.h"
 #include "changeuse060.h"
+#include "move040.h"
 #include "autoconf.h"
 #include "traps.h"
 #include "debug.h"
@@ -6374,17 +6375,17 @@ static void m68k_run_3ce (void)
 					changeuse060 op = change_table060[opcode];
 					// The long multiply already paid its execution time. Keep
 					// only its 32-bit result for the following address calculation.
-					if ( op.multiply && !special && !(ce_extensions060.multiply & 0x400) &&
+					if ( op.multiply && !special && !(ce_extensions040_060.multiply & 0x400) &&
 						m68k_getpci( ) == fetch_pc + cpudatatbl[opcode].length )
 					{
-						op.resolve( ce_extensions060 );
+						op.resolve( ce_extensions040_060 );
 						history = {};
 						history.issue( op, false );
 					}
 					else if ( uncharged && !special && op.known &&
 						(op.indexed || m68k_getpci( ) == fetch_pc + cpudatatbl[opcode].length) )
 					{
-						op.resolve( ce_extensions060 );
+						op.resolve( ce_extensions040_060 );
 						// PCR.ESS controls dispatch, not address readiness.
 						if ( (r->pcr & 1) && issue_table060[opcode].eligible )
 						{
@@ -6401,6 +6402,10 @@ static void m68k_run_3ce (void)
 					{
 						history = {};
 					}
+				}
+				else if ( currprefs.cpu_model == 68040 && clocked_cache && uncharged && !special )
+				{
+					extracycles += move040_extra_clocks( opcode, ce_extensions040_060.index );
 				}
 				extracycles += uncharged && !paired;
 				// A maximum of three wait clocks plus one primary per step.

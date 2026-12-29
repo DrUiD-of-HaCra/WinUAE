@@ -4,13 +4,13 @@
 #include "issue060.h"
 
 // Extension words already fetched by the running CPU. Do not fetch them again.
-struct extensions060
+struct extensions040_060
 {
 	uae_u16 index;
 	uae_u16 multiply;
 };
 
-extern extensions060 ce_extensions060;
+extern extensions040_060 ce_extensions040_060;
 
 // M68060UM 10.2. Track ordinary integer results and one indexed EA per opcode.
 struct changeuse060
@@ -131,7 +131,7 @@ struct changeuse060
 	}
 
 	// Handle full-format suppression and the two index latency classes.
-	void resolve( const extensions060 &extra )
+	void resolve( const extensions040_060 &extra )
 	{
 		if ( indexed )
 		{
