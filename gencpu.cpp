@@ -598,6 +598,60 @@ static void addcycles_020(int cycles)
 	}
 }
 
+// Emit the base execution clocks for the non-MMU 040/060 CE core.
+// M68040UM section 10.6 (10-20, 10-25), Execute stage without EA lead.
+// M68060UM tables 10-5 and 10-9. Word divisions can finish early on
+// the 060. Use the documented upper bound until exit conditions are known.
+// Memory accesses are charged separately. Indexed EA stalls are not modeled.
+static void addcycles_muldiv( const struct instr *curi )
+{
+	static const struct
+	{
+		int op;
+		int clocks020;
+		int clocks040;
+		int clocks060;
+	} timings[] =
+	{
+		{ i_DIVU, 34, 27, 22 },
+		{ i_DIVS, 48, 27, 22 },
+		{ i_MULU, 20, 14,  2 },
+		{ i_MULS, 20, 16,  2 },
+		{ i_DIVL,  0, 44, 38 },
+		{ i_MULL,  0, 20,  2 }
+	};
+
+	for ( const auto &timing : timings )
+	{
+		if ( timing.op != curi->mnemo )
+		{
+			continue;
+		}
+		if ( using_ce020 != 3 )
+		{
+			if ( timing.clocks020 )
+			{
+				addcycles_020( timing.clocks020 );
+			}
+			return;
+		}
+		const bool longop = timing.op == i_DIVL || timing.op == i_MULL;
+		if ( longop )
+		{
+			// A 64-bit dividend or product is not native to the 060.
+			out( "if ( currprefs.cpu_model != 68060 || !(extra & 0x400) )\n{\n" );
+		}
+		out( "%s( currprefs.cpu_model == 68060 ? %d : %d );\n",
+			do_cycles, timing.clocks060, timing.clocks040 );
+		if ( longop )
+		{
+			out( "}\n" );
+		}
+		return;
+	}
+	abort( );
+}
+
 static void addcycles_ce020 (int cycles, const char *s)
 {
 	if (!isce020())
@@ -8236,7 +8290,7 @@ bccl_not68020:
 		if (!do_always_dynamic_cycles) {
 			insn_n_cycles += 136 - (136 - 76) / 3; /* average */
 		}
-		addcycles_020(34);
+		addcycles_muldiv( curi );
 		tail_ce020_done	= false;
 		returntail(false);
 		next_level_020_to_010();
@@ -8296,7 +8350,7 @@ bccl_not68020:
 		if (!do_always_dynamic_cycles) {
 			insn_n_cycles += 156 - (156 - 120) / 3; /* average */
 		}
-		addcycles_020(48);
+		addcycles_muldiv( curi );
 		tail_ce020_done	= false;
 		returntail(false);
 		next_level_020_to_010();
@@ -8321,7 +8375,7 @@ bccl_not68020:
 		if (cpu_level <= 1) {
 			addcycles000_nonces("getMulu68kCycles(src)");
 		}
-		addcycles_020(20);
+		addcycles_muldiv( curi );
 		genastore("newv", curi->dmode, "dstreg", sz_long, "dst");
 		sync_m68k_pc();
 		count_ncycles++;
@@ -8349,7 +8403,7 @@ bccl_not68020:
 		if (cpu_level <= 1) {
 			addcycles000_nonces("getMuls68kCycles(src)");
 		}
-		addcycles_020(20);
+		addcycles_muldiv( curi );
 		genastore("newv", curi->dmode, "dstreg", sz_long, "dst");
 		count_ncycles++;
 		if (!do_always_dynamic_cycles) {
@@ -9092,6 +9146,7 @@ bccl_not68020:
 		out("}\n");
 		write_return_cycles(0);
 		out("}\n");
+		addcycles_muldiv( curi );
 		break;
 	case i_MULL:
 		genamode(curi, curi->smode, "srcreg", curi->size, "extra", 1, 0, 0);
@@ -9109,6 +9164,7 @@ bccl_not68020:
 		out("}\n");
 		write_return_cycles(0);
 		out("}\n");
+		addcycles_muldiv( curi );
 		break;
 	case i_BFTST:
 	case i_BFEXTU:
