@@ -5027,8 +5027,41 @@ static int source_is_imm1_8(struct instr *i)
 	return i->stype == 3;
 }
 
-static void shift_ce(amodes dmode, int size)
+// M68040UM 10.6, register destinations. A register count costs one
+// more clock than an immediate count. The 060 already charges one
+// cache clock for both forms (M68060UM table 10-13).
+static void shift_ce( const struct instr *curi )
 {
+	const amodes dmode = curi->dmode;
+	const int size = curi->size;
+	if ( using_ce020 == 3 && dmode == Dreg )
+	{
+		int clocks;
+		switch ( curi->mnemo )
+		{
+			case i_ASR:
+			case i_LSL:
+			case i_LSR:
+				clocks = 2;
+				break;
+			case i_ASL:
+			case i_ROL:
+			case i_ROR:
+				clocks = 3;
+				break;
+			case i_ROXL:
+			case i_ROXR:
+				clocks = 5;
+				break;
+			default:
+				abort( );
+		}
+		if ( curi->smode == Dreg )
+		{
+			++clocks;
+		}
+		out( "do_cycles_040_shift( %d );\n", clocks );
+	}
 	if (isreg (dmode)) {
 		int c = size == sz_long ? 4 : 2;
 		if (using_ce) {
@@ -8509,7 +8542,7 @@ bccl_not68020:
 		out("val &= %s;\n", bit_mask (curi->size));
 		out("}\n");
 		genflags (flag_logical_noclobber, curi->size, "val", "", "");
-		shift_ce (curi->dmode, curi->size);
+		shift_ce( curi );
 		genastore("val", curi->dmode, "dstreg", curi->size, "data");
 		break;
 	case i_ASL:
@@ -8554,7 +8587,7 @@ bccl_not68020:
 		out("val &= %s;\n", bit_mask (curi->size));
 		out("}\n");
 		genflags (flag_logical_noclobber, curi->size, "val", "", "");
-		shift_ce (curi->dmode, curi->size);
+		shift_ce( curi );
 		genastore("val", curi->dmode, "dstreg", curi->size, "data");
 		break;
 	case i_LSR:
@@ -8591,7 +8624,7 @@ bccl_not68020:
 		out("val >>= 1;\n");
 		out("}\n");
 		genflags (flag_logical_noclobber, curi->size, "val", "", "");
-		shift_ce (curi->dmode, curi->size);
+		shift_ce( curi );
 		shift_imm_ce020(curi);
 		genastore("val", curi->dmode, "dstreg", curi->size, "data");
 		break;
@@ -8629,7 +8662,7 @@ bccl_not68020:
 		out("val &= %s;\n", bit_mask (curi->size));
 		out("}\n");
 		genflags(flag_logical_noclobber, curi->size, "val", "", "");
-		shift_ce(curi->dmode, curi->size);
+		shift_ce( curi );
 		shift_imm_ce020(curi);
 		genastore("val", curi->dmode, "dstreg", curi->size, "data");
 		break;
@@ -8665,7 +8698,7 @@ bccl_not68020:
 		out("SET_CFLG(val & 1);\n");
 		out("}\n");
 		genflags (flag_logical_noclobber, curi->size, "val", "", "");
-		shift_ce (curi->dmode, curi->size);
+		shift_ce( curi );
 		genastore("val", curi->dmode, "dstreg", curi->size, "data");
 		break;
 	case i_ROR:
@@ -8700,7 +8733,7 @@ bccl_not68020:
 		out("SET_CFLG((val & %s) >> %d);\n", cmask (curi->size), bit_size (curi->size) - 1);
 		out("}\n");
 		genflags (flag_logical_noclobber, curi->size, "val", "", "");
-		shift_ce (curi->dmode, curi->size);
+		shift_ce( curi );
 		genastore("val", curi->dmode, "dstreg", curi->size, "data");
 		break;
 	case i_ROXL:
@@ -8739,7 +8772,7 @@ bccl_not68020:
 		out("}\n");
 		out("SET_CFLG(GET_XFLG());\n");
 		genflags (flag_logical_noclobber, curi->size, "val", "", "");
-		shift_ce (curi->dmode, curi->size);
+		shift_ce( curi );
 		genastore("val", curi->dmode, "dstreg", curi->size, "data");
 		break;
 	case i_ROXR:
@@ -8781,7 +8814,7 @@ bccl_not68020:
 		out("}\n");
 		out("SET_CFLG(GET_XFLG());\n");
 		genflags (flag_logical_noclobber, curi->size, "val", "", "");
-		shift_ce (curi->dmode, curi->size);
+		shift_ce( curi );
 		genastore("val", curi->dmode, "dstreg", curi->size, "data");
 		break;
 	case i_ASRW:

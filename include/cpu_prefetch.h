@@ -80,7 +80,7 @@ STATIC_INLINE void do_cycles_ce020_internal(int clocks)
 	x_do_cycles (cycs);
 }
 
-// Charge the internal integer multiply and divide clocks.
+// Charge the internal integer execution clocks.
 STATIC_INLINE void do_cycles_020_internal( int clocks )
 {
 	if ( currprefs.m68k_speed < 0 )
@@ -91,7 +91,7 @@ STATIC_INLINE void do_cycles_020_internal( int clocks )
 	if ( currprefs.cpu_model >= 68040 && currprefs.cpu_clock_multiplier >= 256 )
 	{
 		// The legacy 040/060 multiplier halves cpucycleunit. Use the same
-		// processor clock as an equivalent explicit frequency for MUL/DIV.
+		// processor clock as an equivalent explicit frequency.
 		unit = CYCLE_UNIT / (currprefs.cpu_clock_multiplier >> 8);
 		if ( unit < 1 )
 		{
@@ -99,6 +99,17 @@ STATIC_INLINE void do_cycles_020_internal( int clocks )
 		}
 	}
 	x_do_cycles( clocks * unit );
+}
+
+// Keep the legacy cache estimate when no 040 processor clock is set.
+STATIC_INLINE void do_cycles_040_shift( int clocks )
+{
+	if ( currprefs.cpu_model == 68040 &&
+		(currprefs.cpu_clock_multiplier >= 256 ||
+		(!currprefs.cpu_clock_multiplier && currprefs.cpu_frequency > 0)) )
+	{
+		do_cycles_020_internal( clocks );
+	}
 }
 
 STATIC_INLINE void do_cycles_ce020_mem (int clocks, uae_u32 val)

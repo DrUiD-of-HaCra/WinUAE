@@ -34754,6 +34754,7 @@ void REGPARAM2 op_e000_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 2 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -34785,6 +34786,7 @@ void REGPARAM2 op_e008_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 2 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -34821,6 +34823,7 @@ void REGPARAM2 op_e010_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 5 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -34851,6 +34854,7 @@ void REGPARAM2 op_e018_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -34885,6 +34889,7 @@ void REGPARAM2 op_e020_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -34916,6 +34921,7 @@ void REGPARAM2 op_e028_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -34955,6 +34961,7 @@ void REGPARAM2 op_e030_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 6 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -34985,6 +34992,7 @@ void REGPARAM2 op_e038_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 4 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -35019,6 +35027,7 @@ void REGPARAM2 op_e040_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 2 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -35050,6 +35059,7 @@ void REGPARAM2 op_e048_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 2 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -35086,6 +35096,7 @@ void REGPARAM2 op_e050_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 5 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -35116,6 +35127,7 @@ void REGPARAM2 op_e058_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -35150,6 +35162,7 @@ void REGPARAM2 op_e060_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -35181,6 +35194,7 @@ void REGPARAM2 op_e068_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -35219,6 +35233,7 @@ void REGPARAM2 op_e070_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 6 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -35249,6 +35264,7 @@ void REGPARAM2 op_e078_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 4 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -35283,6 +35299,7 @@ void REGPARAM2 op_e080_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 2 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -35314,6 +35331,7 @@ void REGPARAM2 op_e088_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 2 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -35350,6 +35368,7 @@ void REGPARAM2 op_e090_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 5 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -35380,6 +35399,7 @@ void REGPARAM2 op_e098_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -35414,6 +35434,7 @@ void REGPARAM2 op_e0a0_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -35445,6 +35466,7 @@ void REGPARAM2 op_e0a8_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -35482,6 +35504,7 @@ void REGPARAM2 op_e0b0_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 6 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -35512,6 +35535,7 @@ void REGPARAM2 op_e0b8_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 4 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -35713,6 +35737,7 @@ void REGPARAM2 op_e100_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -35745,6 +35770,7 @@ void REGPARAM2 op_e108_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 2 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -35778,6 +35804,7 @@ void REGPARAM2 op_e110_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 5 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -35808,6 +35835,7 @@ void REGPARAM2 op_e118_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -35843,6 +35871,7 @@ void REGPARAM2 op_e120_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 4 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -35875,6 +35904,7 @@ void REGPARAM2 op_e128_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -35911,6 +35941,7 @@ void REGPARAM2 op_e130_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 6 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -35941,6 +35972,7 @@ void REGPARAM2 op_e138_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s8)(val)) == 0);
 	SET_NFLG(((uae_s8)(val)) < 0);
+	do_cycles_040_shift( 4 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xff) | ((val) & 0xff);
 	m68k_incpci(2);
 	return;
@@ -35976,6 +36008,7 @@ void REGPARAM2 op_e140_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -36008,6 +36041,7 @@ void REGPARAM2 op_e148_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 2 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -36041,6 +36075,7 @@ void REGPARAM2 op_e150_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 5 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -36071,6 +36106,7 @@ void REGPARAM2 op_e158_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -36106,6 +36142,7 @@ void REGPARAM2 op_e160_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 4 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -36138,6 +36175,7 @@ void REGPARAM2 op_e168_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -36173,6 +36211,7 @@ void REGPARAM2 op_e170_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 6 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -36203,6 +36242,7 @@ void REGPARAM2 op_e178_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s16)(val)) == 0);
 	SET_NFLG(((uae_s16)(val)) < 0);
+	do_cycles_040_shift( 4 );
 	m68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ~0xffff) | ((val) & 0xffff);
 	m68k_incpci(2);
 	return;
@@ -36238,6 +36278,7 @@ void REGPARAM2 op_e180_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -36270,6 +36311,7 @@ void REGPARAM2 op_e188_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 2 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -36303,6 +36345,7 @@ void REGPARAM2 op_e190_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 5 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -36333,6 +36376,7 @@ void REGPARAM2 op_e198_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -36368,6 +36412,7 @@ void REGPARAM2 op_e1a0_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 4 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -36400,6 +36445,7 @@ void REGPARAM2 op_e1a8_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 3 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -36434,6 +36480,7 @@ void REGPARAM2 op_e1b0_24_ff(uae_u32 opcode)
 	SET_CFLG(GET_XFLG());
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 6 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
@@ -36464,6 +36511,7 @@ void REGPARAM2 op_e1b8_24_ff(uae_u32 opcode)
 	}
 	SET_ZFLG(((uae_s32)(val)) == 0);
 	SET_NFLG(((uae_s32)(val)) < 0);
+	do_cycles_040_shift( 4 );
 	m68k_dreg(regs, dstreg) = (val);
 	m68k_incpci(2);
 	return;
