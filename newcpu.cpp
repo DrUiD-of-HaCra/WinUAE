@@ -35,7 +35,7 @@
 #include "cputbl.h"
 #include "cpu_prefetch.h"
 #include "branch060.h"
-#include "issue060.h"
+#include "changeuse060.h"
 #include "autoconf.h"
 #include "traps.h"
 #include "debug.h"
@@ -150,6 +150,7 @@ struct cputbl_data
 };
 static struct cputbl_data cpudatatbl[65536];
 static issue060 issue_table060[65536];
+static changeuse060 change_table060[65536];
 
 struct mmufixup mmufixup[2];
 
@@ -2160,6 +2161,7 @@ static void build_cpufunctbl (void)
 		if ( currprefs.cpu_model == 68060 && currprefs.cpu_cycle_exact && !currprefs.mmu_model )
 		{
 			issue_table060[opcode] = issue060::decode( *table );
+			change_table060[opcode] = changeuse060::decode( *table );
 		}
 
 		if (opcode_loop_mode(opcode)) {
@@ -6330,6 +6332,7 @@ static void m68k_run_3ce (void)
 	while (!exit) {
 		check_debugger();
 		TRY(prb) {
+			scoreboard060 history = {};
 			while (!exit) {
 				evt_t c = get_cycles();
 				const int pending = ce020_cycle_remainder;
@@ -6366,22 +6369,44 @@ static void m68k_run_3ce (void)
 				const bool uncharged = (!branch_folded060 || previous_fold) && c == get_cycles() &&
 					(!clocked_cache || pending == ce020_cycle_remainder);
 				bool paired = false;
-				// PCR.ESS controls dispatch independently of branch prediction.
-				// The second instruction has already executed in program order.
-				// A miss, exception, special event or control transfer breaks the pair.
-				if ( uncharged && !special && currprefs.cpu_model == 68060 && (r->pcr & 1) &&
-					issue_table060[opcode].eligible && m68k_getpci( ) == fetch_pc + cpudatatbl[opcode].length )
+				if ( currprefs.cpu_model == 68060 )
 				{
-					paired = previous_primary >= 0 &&
-						issue_table060[previous_primary].pairs_with( issue_table060[opcode] );
-					if ( !paired )
+					changeuse060 op = change_table060[opcode];
+					// The long multiply already paid its execution time. Keep
+					// only its 32-bit result for the following address calculation.
+					if ( op.multiply && !special && !(ce_extensions060.multiply & 0x400) &&
+						m68k_getpci( ) == fetch_pc + cpudatatbl[opcode].length )
 					{
-						primary = opcode;
+						op.resolve( ce_extensions060 );
+						history = {};
+						history.issue( op, false );
+					}
+					else if ( uncharged && !special && op.known &&
+						(op.indexed || m68k_getpci( ) == fetch_pc + cpudatatbl[opcode].length) )
+					{
+						op.resolve( ce_extensions060 );
+						// PCR.ESS controls dispatch, not address readiness.
+						if ( (r->pcr & 1) && issue_table060[opcode].eligible )
+						{
+							paired = previous_primary >= 0 && history.can_pair( op ) &&
+								issue_table060[previous_primary].pairs_with( issue_table060[opcode] );
+							if ( !paired )
+							{
+								primary = opcode;
+							}
+						}
+						extracycles += history.issue( op, paired );
+					}
+					else
+					{
+						history = {};
 					}
 				}
 				extracycles += uncharged && !paired;
-				if (extracycles == 4) {
-					extracycles = 0;
+				// A maximum of three wait clocks plus one primary per step.
+				if ( extracycles >= 4 )
+				{
+					extracycles -= 4;
 					cache_cycle_fraction += cache_cycle_remainder;
 					const bool carry = cache_cycle_fraction >= cache_cycle_denominator;
 					if (carry)
