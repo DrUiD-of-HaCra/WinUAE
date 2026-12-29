@@ -4641,6 +4641,18 @@ static void movem_ex3(int write)
 }
 
 
+// Pass mask orientation and addressing costs to the 040/060 CE core.
+static void emit_movem_timing( uae_u16 opcode, bool load )
+{
+	const amodes mode = table68k[opcode].dmode;
+	const bool indexed = mode == Ad8r || mode == PC8r;
+	const int extra060 = indexed || mode == absw || mode == absl;
+	out( "do_cycles_040_movem( movem_start, mask, %s, %s, %s, %s, %d );\n",
+		load ? "true" : "false", mode == Apdi ? "true" : "false",
+		table68k[opcode].size == sz_word ? "true" : "false",
+		indexed ? "true" : "false", extra060 );
+}
+
 static void genmovemel(uae_u16 opcode)
 {
 	char getcode[100];
@@ -4662,6 +4674,10 @@ static void genmovemel(uae_u16 opcode)
 	out("uae_u32 dmask = mask & 0xff, amask = (mask >> 8) & 0xff;\n");
 	genamode(NULL, table68k[opcode].dmode, "dstreg", table68k[opcode].size, "src", 2, mmu040_special_movem (opcode) ? -3 : -1, GF_MOVE);
 	movem_ex3(0);
+	if ( using_ce020 == 3 )
+	{
+		out( "const evt_t movem_start = get_cycles( ) + ce020_cycle_remainder;\n" );
+	}
 	addcycles_ce020 (8 - 2);
 	if (using_mmu == 68030) {
 		movem_mmu030 (getcode, size, false, table68k[opcode].dmode == Aipi, false);
@@ -4699,6 +4715,10 @@ static void genmovemel(uae_u16 opcode)
 		}
 		if (!next_level_040_to_030())
 			next_level_020_to_010();
+	}
+	if ( using_ce020 == 3 )
+	{
+		emit_movem_timing( opcode, true );
 	}
 	count_ncycles++;
 	fill_prefetch_next_t();
@@ -4803,6 +4823,10 @@ static void genmovemle(uae_u16 opcode)
 	}
 	out("uae_u16 mask = %s;\n", gen_nextiword (0));
 	genamode(NULL, table68k[opcode].dmode, "dstreg", table68k[opcode].size, "src", 2, mmu040_special_movem (opcode) ? 3 : 1, GF_MOVE | GF_APDI);
+	if ( using_ce020 == 3 )
+	{
+		out( "const evt_t movem_start = get_cycles( ) + ce020_cycle_remainder;\n" );
+	}
 	addcycles_ce020 (4 - 2);
 	if (using_mmu >= 68030) {
 		if (table68k[opcode].dmode == Apdi)
@@ -4878,6 +4902,10 @@ static void genmovemle(uae_u16 opcode)
 		}
 		if (!next_level_040_to_030())
 			next_level_020_to_010();
+	}
+	if ( using_ce020 == 3 )
+	{
+		emit_movem_timing( opcode, false );
 	}
 	count_ncycles++;
 	set_last_access_ipl_prev(0);
@@ -5060,7 +5088,7 @@ static void shift_ce( const struct instr *curi )
 		{
 			++clocks;
 		}
-		out( "do_cycles_040_shift( %d );\n", clocks );
+		out( "do_cycles_040_register( %d );\n", clocks );
 	}
 	if (isreg (dmode)) {
 		int c = size == sz_long ? 4 : 2;
@@ -5097,6 +5125,12 @@ static void shift_imm_ce020(struct instr *curi)
 // BCHG/BSET/BCLR Dx,Dx or #xx,Dx adds 2 cycles if bit number > 15 
 static void bsetcycles(struct instr *curi)
 {
+	if ( using_ce020 == 3 && curi->dmode == Dreg )
+	{
+		// M68040UM 10-15 and 10-17. The 060 cache estimate is one clock.
+		const int base = curi->mnemo == i_BTST ? 1 : 3;
+		out( "do_cycles_040_register( %d );\n", base + (curi->smode == Dreg) );
+	}
 	if (curi->size == sz_byte) {
 		out("src &= 7;\n");
 	} else {
@@ -7966,6 +8000,17 @@ static void gen_opcode (unsigned int opcode)
 			write_return_cycles(0);
 			out("}\n");
 		}
+		if ( using_ce020 == 3 )
+		{
+			if ( curi->cc == 0 )
+			{
+				out( "do_cycles_040_branch( 2, 3 );\n" );
+			}
+			else
+			{
+				out( "do_cycles_040_branch( 2, (uae_s32)( src ) < 0 ? 3 : 7 );\n" );
+			}
+		}
 		push_ins_cnt();
 		if (using_prefetch) {
 			incpc("(uae_s32)src + 2");
@@ -7983,6 +8028,10 @@ static void gen_opcode (unsigned int opcode)
 		}
 		pop_ins_cnt();
 		out("}\n");
+		if ( using_ce020 == 3 && curi->cc != 0 )
+		{
+			out( "do_cycles_040_branch( 3, (uae_s32)( src ) < 0 ? 7 : 1 );\n" );
+		}
 		sync_m68k_pc();
 		if (cpu_level == 1) {
 			if (curi->size != sz_byte)
@@ -8226,6 +8275,10 @@ bccl_not68020:
 			// opcode is longword aligned. The two instruction words already charged 4.
 			out("do_cycles_ce020_internal((oldpc & 2) ? 2 : 3);\n");
 		}
+		if ( using_ce020 == 3 )
+		{
+			out( "do_cycles_040_branch( 3, 3 );\n" );
+		}
 		fill_prefetch_full_020();
 		returncycles(10);
 		out("}\n");
@@ -8248,6 +8301,10 @@ bccl_not68020:
 		if (cpu_level == 0) {
 			insn_n_cycles += 2;
 			count_cycles += 2;
+		}
+		if ( using_ce020 == 3 )
+		{
+			out( "do_cycles_040_branch( 4, %d );\n", curi->cc == 1 ? 7 : 8 );
 		}
 		setpc ("oldpc + %d", m68k_pc_offset);
 		clear_m68k_offset();
@@ -9222,6 +9279,31 @@ bccl_not68020:
 			}
 
 			genamode(curi, curi->smode, "srcreg", curi->size, "extra", 1, 0, 0);
+			if ( using_ce020 == 3 && curi->dmode == Dreg )
+			{
+				int clocks040 = 6;
+				int clocks060 = 8;
+				switch ( curi->mnemo )
+				{
+					case i_BFTST:
+						clocks040 = 3;
+						clocks060 = 6;
+						break;
+					case i_BFEXTS:
+					case i_BFEXTU:
+						clocks040 = 4;
+						clocks060 = 6;
+						break;
+					case i_BFINS:
+						clocks040 = 5;
+						clocks060 = 6;
+						break;
+					case i_BFFFO:
+						clocks060 = 9;
+						break;
+				}
+				out( "do_cycles_040_bitfield( extra, %d, %d );\n", clocks040, clocks060 );
+			}
 			genamode(curi, curi->dmode, "dstreg", sz_long, "dst", 2, 0, 0);
 			out("uae_u32 bdata[2];\n");
 			out("uae_s32 offset = extra & 0x800 ? m68k_dreg(regs, (extra >> 6) & 7) : (extra >> 6) & 0x1f;\n");

@@ -80,13 +80,9 @@ STATIC_INLINE void do_cycles_ce020_internal(int clocks)
 	x_do_cycles (cycs);
 }
 
-// Charge the internal integer execution clocks.
-STATIC_INLINE void do_cycles_020_internal( int clocks )
+// Convert CPU clocks to emulator units for the CE interpreter.
+STATIC_INLINE int ce_internal_unit( )
 {
-	if ( currprefs.m68k_speed < 0 )
-	{
-		return;
-	}
 	int unit = cpucycleunit;
 	if ( currprefs.cpu_model >= 68040 && currprefs.cpu_clock_multiplier >= 256 )
 	{
@@ -98,17 +94,110 @@ STATIC_INLINE void do_cycles_020_internal( int clocks )
 			unit = 1;
 		}
 	}
-	x_do_cycles( clocks * unit );
+	return unit;
+}
+
+// Charge the internal integer execution clocks.
+STATIC_INLINE void do_cycles_020_internal( int clocks )
+{
+	if ( currprefs.m68k_speed >= 0 )
+	{
+		x_do_cycles( clocks * ce_internal_unit( ) );
+	}
+}
+
+// Match the processor-clock path in m68k_run_3ce.
+STATIC_INLINE bool ce040_clocked( )
+{
+	return currprefs.cpu_model == 68060 || currprefs.cpu_clock_multiplier >= 256 ||
+		(!currprefs.cpu_clock_multiplier && currprefs.cpu_frequency > 0);
 }
 
 // Keep the legacy cache estimate when no 040 processor clock is set.
-STATIC_INLINE void do_cycles_040_shift( int clocks )
+STATIC_INLINE void do_cycles_040_register( int clocks )
 {
-	if ( currprefs.cpu_model == 68040 &&
-		(currprefs.cpu_clock_multiplier >= 256 ||
-		(!currprefs.cpu_clock_multiplier && currprefs.cpu_frequency > 0)) )
+	if ( currprefs.cpu_model == 68040 && ce040_clocked( ) )
 	{
 		do_cycles_020_internal( clocks );
+	}
+}
+
+// M68040UM 10.6 and M68060UM table 10-16, register bit fields.
+STATIC_INLINE void do_cycles_040_bitfield( int extra, int clocks040, int clocks060 )
+{
+	if ( ce040_clocked( ) )
+	{
+		const int dynamic = (extra & 0x0820) != 0;
+		do_cycles_020_internal( currprefs.cpu_model == 68060 ? clocks060 : clocks040 + dynamic );
+	}
+}
+
+// Count selected registers without requiring host POPCNT support.
+STATIC_INLINE int ce040_register_count( uae_u8 mask )
+{
+	int count = 0;
+	while ( mask )
+	{
+		mask &= mask - 1;
+		++count;
+	}
+	return count;
+}
+
+// Apply the MOVEM execution time as a floor including transfer time.
+// M68040UM 10-23, M68060UM table 10-20. Indexed modes use a brief EA.
+STATIC_INLINE void do_cycles_040_movem( evt_t start, uae_u16 mask, bool load,
+	bool predec, bool word, bool indexed, int extra060 )
+{
+	if ( !mask || !ce040_clocked( ) || currprefs.m68k_speed < 0 )
+	{
+		return;
+	}
+	const int data = ce040_register_count( predec ? mask >> 8 : mask & 255 );
+	const int addr = ce040_register_count( predec ? mask & 255 : mask >> 8 );
+	int clocks;
+	if ( currprefs.cpu_model == 68060 )
+	{
+		clocks = data + addr + extra060;
+	}
+	else
+	{
+		clocks = (load ? 2 : 1) + (data ? data : 1) + addr;
+		if ( load && word )
+		{
+			clocks += addr;
+		}
+		if ( indexed )
+		{
+			clocks += 6;
+		}
+	}
+	const evt_t elapsed = get_cycles( ) + ce020_cycle_remainder - start;
+	const int cost = clocks * ce_internal_unit( );
+	if ( elapsed >= 0 && elapsed < cost )
+	{
+		x_do_cycles( cost - (int)( elapsed ) );
+	}
+}
+
+// M68040UM 10-11, M68060UM table 10-17. Use the unpredicted columns
+// only with EBC clear. The CE interpreter has no branch history.
+STATIC_INLINE void do_cycles_040_branch( int clocks040, int clocks060 )
+{
+	if ( !ce040_clocked( ) )
+	{
+		return;
+	}
+	if ( currprefs.cpu_model == 68060 )
+	{
+		if ( !(regs.cacr & 0x00800000) )
+		{
+			do_cycles_020_internal( clocks060 );
+		}
+	}
+	else
+	{
+		do_cycles_020_internal( clocks040 );
 	}
 }
 
