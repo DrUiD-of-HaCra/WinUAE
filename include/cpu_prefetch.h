@@ -2,6 +2,7 @@
 #define UAE_CPU_PREFETCH_H
 
 #include "uae/types.h"
+#include "branch060.h"
 
 #ifdef CPUEMU_20
 
@@ -180,9 +181,12 @@ STATIC_INLINE void do_cycles_040_movem( evt_t start, uae_u16 mask, bool load,
 	}
 }
 
-// M68040UM 10-11, M68060UM table 10-17. Use the unpredicted columns
-// only with EBC clear. The CE interpreter has no branch history.
-STATIC_INLINE void do_cycles_040_branch( int clocks040, int clocks060 )
+// Query the timing model after exception checks and branch resolution.
+extern int branch_clocks060( branch060_kind kind, uaecptr pc, uae_s32 displacement, bool taken );
+
+// M68040UM 10-11 and M68060UM table 10-17.
+STATIC_INLINE void do_cycles_040_branch( branch060_kind kind, uaecptr pc,
+	uae_s32 displacement, bool taken )
 {
 	if ( !ce040_clocked( ) )
 	{
@@ -190,14 +194,16 @@ STATIC_INLINE void do_cycles_040_branch( int clocks040, int clocks060 )
 	}
 	if ( currprefs.cpu_model == 68060 )
 	{
-		if ( !(regs.cacr & 0x00800000) )
+		const int clocks = branch_clocks060( kind, pc, displacement, taken );
+		if ( clocks )
 		{
-			do_cycles_020_internal( clocks060 );
+			do_cycles_020_internal( clocks );
 		}
 	}
 	else
 	{
-		do_cycles_020_internal( clocks040 );
+		const bool decrement = kind == branch060_kind::dbcc || kind == branch060_kind::dbra;
+		do_cycles_020_internal( (taken ? 2 : 3) + decrement );
 	}
 }
 

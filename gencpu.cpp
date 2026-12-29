@@ -8002,14 +8002,8 @@ static void gen_opcode (unsigned int opcode)
 		}
 		if ( using_ce020 == 3 )
 		{
-			if ( curi->cc == 0 )
-			{
-				out( "do_cycles_040_branch( 2, 3 );\n" );
-			}
-			else
-			{
-				out( "do_cycles_040_branch( 2, (uae_s32)( src ) < 0 ? 3 : 7 );\n" );
-			}
+			out( "do_cycles_040_branch( branch060_kind::%s, oldpc, (uae_s32)( src ), true );\n",
+				curi->cc == 0 ? "bra" : "bcc" );
 		}
 		push_ins_cnt();
 		if (using_prefetch) {
@@ -8030,7 +8024,7 @@ static void gen_opcode (unsigned int opcode)
 		out("}\n");
 		if ( using_ce020 == 3 && curi->cc != 0 )
 		{
-			out( "do_cycles_040_branch( 3, (uae_s32)( src ) < 0 ? 7 : 1 );\n" );
+			out( "do_cycles_040_branch( branch060_kind::bcc, oldpc, (uae_s32)( src ), false );\n" );
 		}
 		sync_m68k_pc();
 		if (cpu_level == 1) {
@@ -8277,7 +8271,8 @@ bccl_not68020:
 		}
 		if ( using_ce020 == 3 )
 		{
-			out( "do_cycles_040_branch( 3, 3 );\n" );
+			out( "do_cycles_040_branch( branch060_kind::%s, oldpc, offs, true );\n",
+				curi->cc == 1 ? "dbra" : "dbcc" );
 		}
 		fill_prefetch_full_020();
 		returncycles(10);
@@ -8304,7 +8299,8 @@ bccl_not68020:
 		}
 		if ( using_ce020 == 3 )
 		{
-			out( "do_cycles_040_branch( 4, %d );\n", curi->cc == 1 ? 7 : 8 );
+			out( "do_cycles_040_branch( branch060_kind::%s, oldpc, offs, false );\n",
+				curi->cc == 1 ? "dbra" : "dbcc" );
 		}
 		setpc ("oldpc + %d", m68k_pc_offset);
 		clear_m68k_offset();

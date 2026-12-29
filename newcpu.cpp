@@ -34,6 +34,7 @@
 #include "cpummu030.h"
 #include "cputbl.h"
 #include "cpu_prefetch.h"
+#include "branch060.h"
 #include "autoconf.h"
 #include "traps.h"
 #include "debug.h"
@@ -1639,6 +1640,18 @@ static void flush_cpu_cache_debug(uaecptr addr, int size)
 }
 #endif
 
+static branch060_cache branch_cache060;
+static bool branch_folded060;
+
+// Resolve a branch for timing without changing its architectural destination.
+int branch_clocks060( branch060_kind kind, uaecptr pc, uae_s32 displacement, bool taken )
+{
+	const int clocks = branch_cache060.clocks( kind, pc, displacement, taken,
+		regs.s != 0, (regs.cacr & 0x00800000) != 0 );
+	branch_folded060 = clocks == 0;
+	return clocks;
+}
+
 void flush_cpu_caches(bool force)
 {
 	bool doflush = currprefs.cpu_compatible || currprefs.cpu_memory_cycle_exact;
@@ -1697,6 +1710,19 @@ void flush_cpu_caches(bool force)
 			regs.cacr &= ~0x400;
 		}
 	} else if (currprefs.cpu_model >= 68040) {
+		if ( currprefs.cpu_model == 68060 )
+		{
+			// CACR CABC and CUBC are commands and always read back as zero.
+			if ( force || (regs.cacr & 0x00400000) )
+			{
+				branch_cache060.clear( );
+			}
+			else if ( regs.cacr & 0x00200000 )
+			{
+				branch_cache060.clear( true );
+			}
+			regs.cacr &= ~0x00600000;
+		}
 		if (doflush && force) {
 			invalidate_icache040_host();
 			mmu_flush_cache();
@@ -1779,6 +1805,12 @@ static void flush_cpu_caches_040_2(int cache, int scope, uaecptr addr, bool push
 	if (scope == 3 && (cache & 1))
 		invalidate_dcache040_host();
 	if (cache & 2) {
+		// Line and page operations also invalidate the entire branch cache.
+		// The all-cache path below calls flush_cpu_caches(true).
+		if ( currprefs.cpu_model == 68060 && scope != 3 )
+		{
+			branch_cache060.clear( );
+		}
 		if (scope == 3)
 			invalidate_icache040_host();
 		regs.prefetch020addr = 0xffffffff;
@@ -3764,6 +3796,8 @@ static void m68k_reset2(bool hardreset)
 #ifdef FPUEMU
 	fpu_reset();
 #endif
+	branch_cache060.clear( );
+	branch_folded060 = false;
 	regs.caar = regs.cacr = 0;
 	regs.itt0 = regs.itt1 = regs.dtt0 = regs.dtt1 = 0;
 	regs.tcr = regs.mmusr = regs.urp = regs.srp = regs.buscr = 0;
@@ -6303,6 +6337,8 @@ static void m68k_run_3ce (void)
 					debug_trainer_match();
 				}
 #endif
+				const bool previous_fold = branch_folded060;
+				branch_folded060 = false;
 				(*cpufunctbl_noret[r->opcode])(r->opcode);
 
 				if (r->spcflags) {
@@ -6312,7 +6348,10 @@ static void m68k_run_3ce (void)
 
 				// A charge smaller than a chipset cycle may still be pending.
 				// Avoid charging an instruction twice when using the CPU clock.
-				extracycles += (c == get_cycles() && (!clocked_cache || pending == ce020_cycle_remainder));
+				// One predicted taken branch can fold into a non-branch.
+				// Consecutive folds still advance time, even in a BRA self-loop.
+				extracycles += (!branch_folded060 || previous_fold) && c == get_cycles() &&
+					(!clocked_cache || pending == ce020_cycle_remainder);
 				if (extracycles == 4) {
 					extracycles = 0;
 					cache_cycle_fraction += cache_cycle_remainder;

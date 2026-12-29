@@ -1,5 +1,6 @@
 /* Cached register, transfer and branch probes for the non-MMU CE core.
  * m68k-amigaos-gcc -m68040 -O2 -mcrt=nix20 -o ControlTiming amiga-control-timing.c
+ * Add -DTEST_BRANCH_HISTORY on an isolated 060 with EBC set for pattern and CACR tests.
  * Add -DTEST_EBC_OFF only on a private 060 emulator with EBC initially set.
  * Each sample contains 12500 groups of eight operations. Stack tests
  * measure a balanced pair. The backward loop is timed separately.
@@ -203,6 +204,59 @@ static unsigned long bpl_taken( void )
     return result;
 }
 
+#ifdef TEST_BRANCH_HISTORY
+
+// Count fall-throughs for a fixed BNE site in 100000 loop iterations.
+#define BRANCH_PATTERN( name, mask ) \
+static unsigned long name( void ) \
+{ \
+    unsigned long result; \
+    __asm__ volatile ( \
+        "moveq #0,%0\n\tmove.l #99999,%%d1\n" \
+        "1: move.l %%d1,%%d2\n\tandi.l #" #mask ",%%d2\n\t" \
+        "bne.s 2f\n\taddq.l #1,%0\n" \
+        "2: subq.l #1,%%d1\n\tbpl.s 1b" \
+        : "=&d"( result ) : : "d1", "d2", "cc" ); \
+    return result; \
+}
+
+// Take the forward BNE until the final counter value of zero.
+BRANCH_PATTERN( mostly_taken, 131071 )
+
+// Never take the forward BNE.
+BRANCH_PATTERN( fall_through, 0 )
+
+// Miss the forward branch on every fourth iteration.
+BRANCH_PATTERN( three_of_four, 3 )
+
+// Miss the forward branch on every eighth iteration.
+BRANCH_PATTERN( seven_of_eight, 7 )
+
+// Compare CACR writes from supervisor mode on an isolated 060.
+// Save D2 and use only read-as-zero command bits or the already set EBC bit.
+#define CLEAR_PROBE( name, bit ) \
+extern ULONG name ## _super( void ); \
+__asm__( ".text\n\t.even\n_" #name "_super:\n\t" \
+    "move.l %d2,-(%sp)\n\tmovec %cacr,%d2\n\tbset #" #bit ",%d2\n\t" \
+    "move.l #19999,%d1\n\tmoveq #0,%d0\n" \
+    "1: movec %d2,%cacr\n\t.rept 4\n\ttst.l %d2\n\tbne.s 2f\n\taddq.l #1,%d0\n2:\n\t.endr\n\t" \
+    "subq.l #1,%d1\n\tbpl.s 1b\n\tmove.l (%sp)+,%d2\n\trte\n" ); \
+static unsigned long name( void ) \
+{ \
+    return Supervisor( name ## _super ); \
+}
+
+// Rewrite the current value without clearing any history.
+CLEAR_PROBE( keep_history, 23 )
+
+// Clear only user history while timing supervisor branches.
+CLEAR_PROBE( clear_user, 21 )
+
+// Force cold supervisor branches on every pass.
+CLEAR_PROBE( clear_all, 22 )
+
+#endif
+
 // Warm the loop and validate the arithmetic before recording five samples.
 static int measure( const char *name, unsigned long (*loop)( void ), unsigned long expected )
 {
@@ -318,6 +372,18 @@ int main( void )
     printf( "Restored CACR %08lx\n", (unsigned long)restored );
     ok = ok && (original & 0x00800000) && active == (original & ~0x00800000UL) &&
          restored == original;
+#endif
+#ifdef TEST_BRANCH_HISTORY
+    const ULONG before = Supervisor( read_cacr );
+    ok = ok && (before & 0x00800000) &&
+         measure( "mostly_taken", mostly_taken, 1 ) &&
+         measure( "fall_through", fall_through, 100000 ) &&
+         measure( "three_of_four", three_of_four, 25000 ) &&
+         measure( "seven_of_eight", seven_of_eight, 12500 ) &&
+         measure( "keep_history", keep_history, 0 ) &&
+         measure( "clear_user", clear_user, 0 ) &&
+         measure( "clear_all", clear_all, 0 ) &&
+         Supervisor( read_cacr ) == before;
 #endif
     CloseDevice( (struct IORequest *)req );
     DeleteIORequest( req );
