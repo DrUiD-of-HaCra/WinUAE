@@ -35,6 +35,7 @@
 #include "cputbl.h"
 #include "cpu_prefetch.h"
 #include "branch060.h"
+#include "issue060.h"
 #include "autoconf.h"
 #include "traps.h"
 #include "debug.h"
@@ -148,6 +149,7 @@ struct cputbl_data
 	uae_s8 branch;
 };
 static struct cputbl_data cpudatatbl[65536];
+static issue060 issue_table060[65536];
 
 struct mmufixup mmufixup[2];
 
@@ -2153,6 +2155,11 @@ static void build_cpufunctbl (void)
 			cpufunctbl_noret[opcode] = cpufunctbl_noret[idx];
 			memcpy(&cpudatatbl[opcode], &cpudatatbl[idx], sizeof(struct cputbl_data));
 			opcnt++;
+		}
+
+		if ( currprefs.cpu_model == 68060 && currprefs.cpu_cycle_exact && !currprefs.mmu_model )
+		{
+			issue_table060[opcode] = issue060::decode( *table );
 		}
 
 		if (opcode_loop_mode(opcode)) {
@@ -6289,13 +6296,15 @@ static void m68k_run_3ce (void)
 {
 	struct regstruct *r = &regs;
 	bool exit = false;
+	// Only the previous unpaired primary can issue with this instruction.
+	TRY_VOLATILE int primary = -1;
 	TRY_VOLATILE int extracycles = 0;
 	// Keep the legacy 68040 fallback when no clock has been selected.
 	const bool clocked_cache = currprefs.cpu_model == 68060 ||
 		currprefs.cpu_clock_multiplier >= 256 ||
 		(!currprefs.cpu_clock_multiplier && currprefs.cpu_frequency > 0);
 	// Estimate one processor clock per uncharged instruction. Pipeline,
-	// instruction pairing and memory timing remain approximate.
+	// dispatch and memory timing remain approximate.
 	int cache_cycles = clocked_cache ? 4 * cpucycleunit : CYCLE_UNIT;
 	uae_u32 cache_cycle_denominator = 1;
 	uae_u32 cache_cycle_remainder = 0;
@@ -6337,10 +6346,14 @@ static void m68k_run_3ce (void)
 					debug_trainer_match();
 				}
 #endif
+				const int previous_primary = primary;
+				primary = -1;
+				const uae_u16 opcode = r->opcode;
 				const bool previous_fold = branch_folded060;
 				branch_folded060 = false;
 				(*cpufunctbl_noret[r->opcode])(r->opcode);
 
+				const bool special = r->spcflags != 0;
 				if (r->spcflags) {
 					if (do_specialties (0))
 						exit = true;
@@ -6350,8 +6363,23 @@ static void m68k_run_3ce (void)
 				// Avoid charging an instruction twice when using the CPU clock.
 				// One predicted taken branch can fold into a non-branch.
 				// Consecutive folds still advance time, even in a BRA self-loop.
-				extracycles += (!branch_folded060 || previous_fold) && c == get_cycles() &&
+				const bool uncharged = (!branch_folded060 || previous_fold) && c == get_cycles() &&
 					(!clocked_cache || pending == ce020_cycle_remainder);
+				bool paired = false;
+				// PCR.ESS controls dispatch independently of branch prediction.
+				// The second instruction has already executed in program order.
+				// A miss, exception, special event or control transfer breaks the pair.
+				if ( uncharged && !special && currprefs.cpu_model == 68060 && (r->pcr & 1) &&
+					issue_table060[opcode].eligible && m68k_getpci( ) == fetch_pc + cpudatatbl[opcode].length )
+				{
+					paired = previous_primary >= 0 &&
+						issue_table060[previous_primary].pairs_with( issue_table060[opcode] );
+					if ( !paired )
+					{
+						primary = opcode;
+					}
+				}
+				extracycles += uncharged && !paired;
 				if (extracycles == 4) {
 					extracycles = 0;
 					cache_cycle_fraction += cache_cycle_remainder;
@@ -6364,6 +6392,7 @@ static void m68k_run_3ce (void)
 				regs.instruction_cnt++;
 			}
 		} CATCH(prb) {
+			primary = -1;
 			bus_error();
 			if (r->spcflags) {
 				if (do_specialties(0))
