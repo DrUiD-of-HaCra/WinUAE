@@ -37,6 +37,7 @@
 #include "branch060.h"
 #include "changeuse060.h"
 #include "move040.h"
+#include "burst040.h"
 #include "autoconf.h"
 #include "traps.h"
 #include "debug.h"
@@ -172,6 +173,7 @@ static int icachehalfline;
 static struct cache040 icaches040[CACHESETS060];
 static struct cache040 dcaches040[CACHESETS060];
 static uae_u8 icache040_way_hint[CACHESETS060];
+static uae_u32 fast_data_fills;
 static uae_u8 dcache040_way_hint[CACHESETS060];
 
 // Direct-mapped host lookup of instruction lines already present in the
@@ -6335,6 +6337,7 @@ static void m68k_run_3ce (void)
 		TRY(prb) {
 			scoreboard060 history = {};
 			pipeline040 pipe040 = {};
+			burst040_060 bus = {};
 			while (!exit) {
 				evt_t c = get_cycles();
 				const int pending = ce020_cycle_remainder;
@@ -6351,6 +6354,7 @@ static void m68k_run_3ce (void)
 					debug_trainer_match();
 				}
 #endif
+				const uae_u32 before_fills = fast_data_fills;
 				const int previous_primary = primary;
 				primary = -1;
 				const uae_u16 opcode = r->opcode;
@@ -6370,6 +6374,17 @@ static void m68k_run_3ce (void)
 				// Consecutive folds still advance time, even in a BRA self-loop.
 				const bool uncharged = (!branch_folded060 || previous_fold) && c == get_cycles() &&
 					(!clocked_cache || pending == ce020_cycle_remainder);
+				// Explicit memory timing, exceptions and control transfers
+				// terminate the local bus estimate. Do not bill them again.
+				const bool estimate = clocked_cache && uncharged && !special;
+				const unsigned int fills = estimate ? fast_data_fills - before_fills : 0;
+				if ( !estimate )
+				{
+					bus = {};
+				}
+				const int refill = bus.request( fills );
+				extracycles += refill;
+				const int before_issue = extracycles;
 				bool paired = false;
 				if ( currprefs.cpu_model == 68060 )
 				{
@@ -6392,7 +6407,7 @@ static void m68k_run_3ce (void)
 					{
 						op.resolve( ce_extensions040_060 );
 						// PCR.ESS controls dispatch, not address readiness.
-						if ( (r->pcr & 1) && issue_table060[opcode].eligible )
+						if ( !refill && (r->pcr & 1) && issue_table060[opcode].eligible )
 						{
 							paired = previous_primary >= 0 && history.can_pair( op ) &&
 								issue_table060[previous_primary].pairs_with( issue_table060[opcode] );
@@ -6401,7 +6416,7 @@ static void m68k_run_3ce (void)
 								primary = opcode;
 							}
 						}
-						extracycles += history.issue( op, paired, extra );
+						extracycles += history.issue( op, paired, extra + refill );
 					}
 					else
 					{
@@ -6410,6 +6425,10 @@ static void m68k_run_3ce (void)
 				}
 				else if ( currprefs.cpu_model == 68040 && clocked_cache && uncharged && !special )
 				{
+					if ( refill )
+					{
+						pipe040 = {};
+					}
 					extracycles += pipe040.issue( opcode, ce_extensions040_060.index, ce_extensions040_060.second );
 				}
 				else
@@ -6417,6 +6436,7 @@ static void m68k_run_3ce (void)
 					pipe040 = {};
 				}
 				extracycles += uncharged && !paired;
+				bus.advance( extracycles - before_issue );
 				// Long indexed forms can span several four-clock batches.
 				while ( extracycles >= 4 )
 				{
@@ -10199,6 +10219,12 @@ STATIC_INLINE void dcache040_update(uaecptr addr, struct cache040 *c, int line, 
 
 static int dcache040_fill_line(int index, uae_u32 tag, uaecptr addr)
 {
+	// The FAST32 read callback has no bus charge. Count real allocations
+	// only, leaving replacement and all four memory reads untouched.
+	if ( ce_banktype[addr >> 16] == CE_MEMBANK_FAST32 && currprefs.cpu_cycle_exact )
+	{
+		++fast_data_fills;
+	}
 	// cache miss
 	struct cache040 *c = &dcaches040[index];
 	int line;
