@@ -1,6 +1,9 @@
 
 # WinUAE
 
+This experimental branch includes [68040 and 68060 timing measurements](docs/040-060-timing/README.md)
+for the non-MMU cycle-exact interpreter.
+
 Optional GDB debugging is described in
 [the shared debugging guide](README_unix.md#gdb-debugging).
 
