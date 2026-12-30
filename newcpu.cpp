@@ -6334,6 +6334,7 @@ static void m68k_run_3ce (void)
 		check_debugger();
 		TRY(prb) {
 			scoreboard060 history = {};
+			pipeline040 pipe040 = {};
 			while (!exit) {
 				evt_t c = get_cycles();
 				const int pending = ce020_cycle_remainder;
@@ -6373,6 +6374,10 @@ static void m68k_run_3ce (void)
 				if ( currprefs.cpu_model == 68060 )
 				{
 					changeuse060 op = change_table060[opcode];
+					const bool indexed_move = op.indexed && opcode >= 0x1000 && opcode < 0x4000;
+					const int extra = indexed_move && uncharged && !special ?
+						indexed_ea::move060( opcode, ce_extensions040_060.index, ce_extensions040_060.second ) : 0;
+					extracycles += extra;
 					// The long multiply already paid its execution time. Keep
 					// only its 32-bit result for the following address calculation.
 					if ( op.multiply && !special && !(ce_extensions040_060.multiply & 0x400) &&
@@ -6396,7 +6401,7 @@ static void m68k_run_3ce (void)
 								primary = opcode;
 							}
 						}
-						extracycles += history.issue( op, paired );
+						extracycles += history.issue( op, paired, extra );
 					}
 					else
 					{
@@ -6405,11 +6410,15 @@ static void m68k_run_3ce (void)
 				}
 				else if ( currprefs.cpu_model == 68040 && clocked_cache && uncharged && !special )
 				{
-					extracycles += move040_extra_clocks( opcode, ce_extensions040_060.index );
+					extracycles += pipe040.issue( opcode, ce_extensions040_060.index, ce_extensions040_060.second );
+				}
+				else
+				{
+					pipe040 = {};
 				}
 				extracycles += uncharged && !paired;
-				// A maximum of three wait clocks plus one primary per step.
-				if ( extracycles >= 4 )
+				// Long indexed forms can span several four-clock batches.
+				while ( extracycles >= 4 )
 				{
 					extracycles -= 4;
 					cache_cycle_fraction += cache_cycle_remainder;

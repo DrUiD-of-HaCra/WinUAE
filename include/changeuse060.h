@@ -8,6 +8,7 @@ struct extensions040_060
 {
 	uae_u16 index;
 	uae_u16 multiply;
+	uae_u16 second;
 };
 
 extern extensions040_060 ce_extensions040_060;
@@ -203,12 +204,12 @@ struct scoreboard060
 	}
 
 	// Supersede older writes, including when a bypassed result arrives.
-	int issue( const changeuse060 &op, bool paired )
+	int issue( const changeuse060 &op, bool paired, int extra = 0 )
 	{
 		const int wait = paired ? 0 : wait_clocks( op );
 		if ( !paired )
 		{
-			for ( int i = 0; i < wait; ++i )
+			for ( int i = 0; i < wait + extra; ++i )
 			{
 				advance( );
 			}

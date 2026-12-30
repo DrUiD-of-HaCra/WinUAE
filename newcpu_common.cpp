@@ -609,7 +609,7 @@ uae_u32 REGPARAM2 x_get_disp_ea_040(uae_u32 base, int idx)
 	uae_u16 dp = next_iword_cache040();
 	if ( currprefs.cpu_cycle_exact )
 	{
-		ce_extensions040_060.index = dp;
+		(idx == 0 ? ce_extensions040_060.index : ce_extensions040_060.second) = dp;
 	}
 	int reg = (dp >> 12) & 15;
 	uae_s32 regd = regs.regs[reg];

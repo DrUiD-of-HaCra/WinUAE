@@ -1,17 +1,157 @@
 #ifndef UAE_MOVE040_H
 #define UAE_MOVE040_H
 
-// MC68040UM 10.4 gives three clocks in both pipeline stages for
-// MOVE between Dn and (d8,An,Xn). The CE fallback already charges one.
-static inline int move040_extra_clocks( uae_u16 opcode, uae_u16 extension )
+// A MOVE can use two indexed addresses. Keep the two words in fetch order.
+struct indexed_ea
 {
-	if ( opcode < 0x1000 || opcode >= 0x4000 || (extension & 0x100) )
+	enum form { brief, displacement, pre, pre_outer, post, post_outer, invalid };
+
+	// Decode the full-format I/IS field, rejecting reserved encodings.
+	static form decode( uae_u16 ext )
 	{
-		return 0;
+		if ( !(ext & 0x100) )
+		{
+			return brief;
+		}
+		if ( !(ext & 0x30) || (ext & 8) || (ext & 7) == 4 || ((ext & 0x40) && (ext & 4)) )
+		{
+			return invalid;
+		}
+		if ( !(ext & 7) )
+		{
+			return displacement;
+		}
+		const bool outer = (ext & 3) != 1;
+		if ( ext & 4 )
+		{
+			return outer ? post_outer : post;
+		}
+		return outer ? pre_outer : pre;
 	}
-	// Ignore both register numbers and the MOVE size.
-	const int modes = opcode & 0x01f8;
-	return modes == 0x0030 || modes == 0x0180 ? 2 : 0;
-}
+
+	// MC68060UM 10.5. Add two more clocks for an indirect pointer fetch.
+	static int extra060( form mode )
+	{
+		return mode == brief || mode == invalid ? 0 : (mode == displacement ? 1 : 3);
+	}
+	// Tables 10-6 and 10-7 count a memory-to-memory MOVE as two clocks
+	// before the individual address penalties.
+	static int move060( uae_u16 opcode, uae_u16 first, uae_u16 second )
+	{
+		const bool src = (opcode & 0x38) == 0x30 || (opcode & 63) == 0x3b;
+		const bool dst = (opcode & 0x1c0) == 0x180;
+		if ( src && dst )
+		{
+			return 1 + extra060( decode( first ) ) + extra060( decode( second ) );
+		}
+		return extra060( decode( first ) );
+	}
+};
+
+// MC68040UM 10.1, 10.4 through 10.6. A lead can overlap a preceding
+// execution tail. The common CE loop already accounts for one clock.
+struct pipeline040
+{
+	int tail;
+
+	// Use a single overlap window for adjacent supported instructions.
+	int charge( int clocks, int lead = 0, int next_tail = 0 )
+	{
+		const int overlap = tail < lead ? tail : lead;
+		tail = next_tail;
+		return clocks - 1 - overlap;
+	}
+
+	// Register transfers and MOVE with two indexed EAs, in table order.
+	int move( uae_u16 opcode, uae_u16 first, uae_u16 second )
+	{
+		const bool pc = (opcode & 63) == 0x3b;
+		const bool src = (opcode & 0x38) == 0x30 || pc;
+		const bool dst = (opcode & 0x1c0) == 0x180;
+		if ( !src && !dst )
+		{
+			return charge( 1 );
+		}
+		const indexed_ea::form a = indexed_ea::decode( first );
+		if ( a == indexed_ea::invalid )
+		{
+			return charge( 1 );
+		}
+		static const int leads[] = { 0, 1, 1, 1, 3, 3 };
+		if ( src && dst )
+		{
+			const indexed_ea::form b = indexed_ea::decode( second );
+			if ( b == indexed_ea::invalid )
+			{
+				return charge( 1 );
+			}
+			static const int clocks[6][6] = {
+				{ 8, 10, 13, 14, 14, 15 },
+				{ 11, 13, 16, 17, 17, 18 },
+				{ 14, 16, 19, 20, 20, 21 },
+				{ 15, 17, 20, 21, 21, 22 },
+				{ 15, 17, 20, 21, 21, 22 },
+				{ 16, 18, 21, 22, 22, 23 }
+			};
+			const int pc_add = pc && (first & 0x180) != 0x180;
+			return charge( clocks[a][b] + pc_add, leads[a] + pc_add );
+		}
+		if ( (src && (opcode & 0x1c0)) || (dst && (opcode & 0x38)) )
+		{
+			return charge( 1 );
+		}
+		static const int clocks[] = { 3, 7, 10, 11, 11, 12 };
+		if ( pc && a == indexed_ea::brief )
+		{
+			return charge( 5, 1 );
+		}
+		const int pc_add = pc && !(first & 0x80);
+		// Estimate a null base displacement from the adjacent MOVEA/LEA rows.
+		const int null_bd = a == indexed_ea::displacement && (first & 0x30) == 0x10;
+		return charge( clocks[a] + pc_add - null_bd, leads[a] + pc_add );
+	}
+
+	// Model short integer execution tails and LEA address calculation.
+	int issue( uae_u16 opcode, uae_u16 first, uae_u16 second )
+	{
+		if ( opcode >= 0x1000 && opcode < 0x4000 )
+		{
+			return move( opcode, first, second );
+		}
+		if ( (opcode & 0xb1f8) == 0x8100 )
+		{
+			return charge( 3, 0, 2 ); // ABCD/SBCD Dy,Dx
+		}
+		if ( (opcode & 0xfff8) == 0x4880 )
+		{
+			return charge( 2, 0, 1 ); // EXT.W
+		}
+		if ( (opcode & 0xf1c0) == 0x41c0 )
+		{
+			const int mode = opcode & 63;
+			if ( mode == 0x3a )
+			{
+				return charge( 4, 3 );
+			}
+			if ( (mode & 0x38) == 0x28 )
+			{
+				return charge( 2, 1 );
+			}
+			if ( (mode & 0x38) == 0x30 || mode == 0x3b )
+			{
+				const indexed_ea::form a = indexed_ea::decode( first );
+				if ( a != indexed_ea::invalid )
+				{
+					static const int clocks[] = { 4, 7, 9, 10, 10, 11 };
+					static const int leads[] = { 0, 1, 1, 1, 3, 3 };
+					const int pc_add = mode == 0x3b && (first & 0x180) != 0x180;
+					const int null_bd = a == indexed_ea::displacement && (first & 0x30) == 0x10;
+					return charge( clocks[a] + pc_add - null_bd, leads[a] + pc_add );
+				}
+			}
+		}
+		return charge( 1 );
+	}
+};
 
 #endif
