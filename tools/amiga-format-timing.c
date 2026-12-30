@@ -1,4 +1,5 @@
-/* Warm-cache MOVE, pipeline and set-conflict probes for a private emulator.
+/* Add -DTEST_PIPELINE040 for the extended 040 overlap and arithmetic probes.
+ * Warm-cache MOVE, pipeline and set-conflict probes for a private emulator.
  * m68k-amigaos-gcc -m68040 -O2 -mcrt=nix20 -o FormatTiming amiga-format-timing.c
  */
 #include <exec/types.h>
@@ -171,6 +172,116 @@ static int measure( const char *name, unsigned long (*loop)( void ), unsigned lo
     return 1;
 }
 
+#ifdef TEST_PIPELINE040
+// Use D7 for DBRA so the manual's D0 through D3 operands stay independent.
+// Clear X before ABCD and read the arithmetic result back from D2.
+#define PIPELINE_LOOP( name, body ) \
+static unsigned long name( void ) \
+{ \
+    register unsigned long result __asm__( "d2" ); \
+    unsigned long *pointer = data; \
+    data[1] = 9; \
+    __asm__ volatile ( \
+        "move.l %1,%%a0\n\tmove.l %2,%%a2\n\t" \
+        "moveq #0,%%d0\n\tmoveq #0,%%d1\n\tmoveq #0,%%d2\n\tmoveq #0,%%d3\n\t" \
+        "moveq #3,%%d4\n\tmove.l #24999,%%d7\n\tsub.l %%d1,%%d1\n" \
+        "1: " body "\n\tdbra %%d7,1b" \
+        : "=&d"( result ) : "a"( data ), "a"( &pointer ) \
+        : "d0", "d1", "d3", "d4", "d7", "a0", "a1", "a2", "cc", "memory" ); \
+    return result; \
+}
+
+#define PAD "trapf\n\t"
+#define LEA_PC "lea 0x24(%%pc),%%a1\n\t"
+#define BCD "abcd %%d0,%%d1\n\t"
+#define ADD_INDEX "add.l 4(%%a0,%%d3.w),%%d2\n\t"
+
+// Measure the counter and the three surrounding TRAPF instructions separately.
+PIPELINE_LOOP( counter, "" )
+
+// Subtract this wrapper from each padded sequence.
+PIPELINE_LOOP( padding, PAD PAD PAD )
+
+// Compare the two orders from MC68040UM figure 10-2.
+PIPELINE_LOOP( lea_bcd, PAD LEA_PC BCD PAD PAD )
+
+// Reverse the order while keeping the register assignments.
+PIPELINE_LOOP( bcd_lea, PAD BCD LEA_PC PAD PAD )
+
+// Retain both LEAs in the example.
+PIPELINE_LOOP( sandwich, PAD LEA_PC BCD LEA_PC PAD PAD )
+
+// Measure the brief An index in figure 10-3 by itself.
+PIPELINE_LOOP( add_index, ADD_INDEX )
+
+// Follow the BCD instruction with the same indexed operation.
+PIPELINE_LOOP( bcd_add, PAD BCD ADD_INDEX PAD PAD )
+
+// Use the full format without a base displacement.
+PIPELINE_LOOP( add_null, ".word 0xd4b0,0x3910" )
+
+// Use a word displacement.
+PIPELINE_LOOP( add_word, ".word 0xd4b0,0x3920,4" )
+
+// Read a preindexed pointer from A2.
+PIPELINE_LOOP( add_pre, ".word 0xd4b2,0x3911" )
+
+// Add the outer displacement after fetching the pointer.
+PIPELINE_LOOP( add_outer, ".word 0xd4b2,0x3912,4" )
+
+// Add the index after fetching the pointer.
+PIPELINE_LOOP( add_post, ".word 0xd4b2,0x3915" )
+
+// Include an outer displacement in the postindexed case.
+PIPELINE_LOOP( add_post_outer, ".word 0xd4b2,0x3916,4" )
+
+// Check a non-indexed arithmetic control.
+PIPELINE_LOOP( add_plain, "add.l (%%a0),%%d2" )
+
+// Check a word operation and wraparound.
+PIPELINE_LOOP( sub_word, "sub.w 6(%%a0,%%d3.w),%%d2" )
+
+// Check the byte operation.
+PIPELINE_LOOP( or_byte, "or.b 7(%%a0,%%d3.w),%%d2" )
+
+// Read back an indexed destination after an even number of toggles.
+PIPELINE_LOOP( xor_store, "eor.l %%d4,4(%%a0,%%d3.w)\n\tmove.l 4(%%a0),%%d2" )
+
+// Read the word of the indexed test itself.
+PIPELINE_LOOP( test_pc, ".word 0x4a7b,0x3000" )
+
+// Read a PC-relative word without an index.
+PIPELINE_LOOP( test_d16, ".word 0x4a7a,0" )
+
+// Use a separate result register for a logical source.
+PIPELINE_LOOP( and_index, "and.l 4(%%a0,%%d3.w),%%d2" )
+
+// Check the wrapped sequences and the common arithmetic paths.
+static int run_pipeline( void )
+{
+    return measure( "counter", counter, 0 ) &&
+           measure( "padding", padding, 0 ) &&
+           measure( "lea_bcd", lea_bcd, 0 ) &&
+           measure( "bcd_lea", bcd_lea, 0 ) &&
+           measure( "sandwich", sandwich, 0 ) &&
+           measure( "add_index", add_index, 225000 ) &&
+           measure( "bcd_add", bcd_add, 225000 ) &&
+           measure( "add_null", add_null, 175000 ) &&
+           measure( "add_word", add_word, 225000 ) &&
+           measure( "add_pre", add_pre, 175000 ) &&
+           measure( "add_outer", add_outer, 225000 ) &&
+           measure( "add_post", add_post, 175000 ) &&
+           measure( "add_post_outer", add_post_outer, 225000 ) &&
+           measure( "add_plain", add_plain, 175000 ) &&
+           measure( "sub_word", sub_word, (unsigned short)( 0 - 225000 ) ) &&
+           measure( "or_byte", or_byte, 9 ) &&
+           measure( "xor_store", xor_store, 9 ) &&
+           measure( "test_pc", test_pc, 0 ) &&
+           measure( "test_d16", test_d16, 0 ) &&
+           measure( "and_index", and_index, 0 );
+}
+#endif
+
 // Use identical code for both processors except for the 040 pipeline examples.
 static int run_probes( void )
 {
@@ -178,6 +289,12 @@ static int run_probes( void )
     {
         data[i] = 7;
     }
+#ifdef TEST_PIPELINE040
+    if ( !(SysBase->AttnFlags & AFF_68060) && !run_pipeline( ) )
+    {
+        return 0;
+    }
+#endif
     return measure( "empty", empty, 0 ) &&
            measure( "brief", brief, 7 ) &&
            measure( "null_bd", null_bd, 7 ) &&

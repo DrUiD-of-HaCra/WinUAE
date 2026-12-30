@@ -16,9 +16,34 @@ int main( )
 	init_table68k( );
 	int loads = 0;
 	int stores = 0;
+	int arithmetic_count = 0;
 	for ( int i = 0; i < 65536; ++i )
 	{
 		const instr &op = table68k[i];
+		const bool binary = op.mnemo == i_ADD || op.mnemo == i_SUB || op.mnemo == i_AND ||
+			op.mnemo == i_OR || op.mnemo == i_EOR;
+		const bool source = op.smode == Ad8r || op.smode == PC8r || op.smode == PC16;
+		const bool arithmetic = (binary && ((source && op.dmode == Dreg) ||
+			(op.smode == Dreg && op.dmode == Ad8r))) || (op.mnemo == i_TST && source);
+		assert( pipeline040::alu_address( i ) == arithmetic );
+		if ( arithmetic )
+		{
+			++arithmetic_count;
+			pipeline040 alu = {};
+			const bool pc = op.smode == PC8r;
+			const bool displacement = op.smode == PC16;
+			assert( alu.issue( i, 0x3804, 0 ) == (pc ? 4 : 2) );
+			assert( alu.issue( i, 0x3910, 0 ) == (displacement ? 2 : 5 + pc) );
+			assert( alu.issue( i, 0x3920, 0 ) == (displacement ? 2 : 6 + pc) );
+			assert( alu.issue( i, 0x39a0, 0 ) == (displacement ? 2 : 6) );
+			assert( alu.issue( i, 0x3911, 0 ) == (displacement ? 2 : 9 + pc) );
+			assert( alu.issue( i, 0x3912, 0 ) == (displacement ? 2 : 11 + pc) );
+			assert( alu.issue( i, 0x3915, 0 ) == (displacement ? 2 : 10 + pc) );
+			assert( alu.issue( i, 0x3917, 0 ) == (displacement ? 2 : 12 + pc) );
+			assert( alu.issue( i, 0x3914, 0 ) == (displacement ? 2 : 0) );
+			alu.issue( 0xc300, 0, 0 );
+			assert( alu.issue( i, 0x3004, 0 ) == (displacement ? 0 : (pc ? 3 : 2)) );
+		}
 		const bool load = op.mnemo == i_MOVE && op.smode == Ad8r && op.dmode == Dreg;
 		const bool store = op.mnemo == i_MOVE && op.smode == Dreg && op.dmode == Ad8r;
 		loads += load;
@@ -70,6 +95,7 @@ int main( )
 	assert( indexed_ea::move060( 0x1ac0, 0x3120, 0 ) == 0 );
 	assert( indexed_ea::move060( 0x1afc, 0x3120, 0 ) == 0 );
 	assert( indexed_ea::move060( 0x113c, 0, 0 ) == 1 );
+	printf( "PASS %d arithmetic encodings\n", arithmetic_count );
 	exit_table68k( );
 	printf( "PASS 040/060 indexed MOVE, 040 pipeline, %d loads and %d stores\n", loads, stores );
 	return 0;

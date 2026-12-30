@@ -123,12 +123,63 @@ struct pipeline040
 		return charge( clocks[a] + pc_add - null_bd, leads[a] + pc_add );
 	}
 
+	// Section 10.6 groups ADD, AND, EOR, OR, SUB and TST by address format.
+	// Keep size 3 (e.g. ADDA, MUL, TAS) and CMP on their existing paths.
+	static bool alu_address( uae_u16 opcode )
+	{
+		const int mode = opcode & 63;
+		if ( ((mode & 0x38) != 0x30 && mode != 0x3a && mode != 0x3b) || (opcode & 0xc0) == 0xc0 )
+		{
+			return false;
+		}
+		if ( (opcode & 0xff00) == 0x4a00 )
+		{
+			return true;
+		}
+		const int group = opcode >> 12;
+		const bool store = (opcode & 0x100) != 0;
+		if ( store && mode >= 0x3a )
+		{
+			return false;
+		}
+		return group == 8 || group == 9 || group == 12 || group == 13 || (group == 11 && store);
+	}
+
+	// Charge the execute column, subtracting only the available lead.
+	int alu( uae_u16 opcode, uae_u16 ext )
+	{
+		const int mode = opcode & 63;
+		if ( mode == 0x3a )
+		{
+			return charge( 3, 2 );
+		}
+		const indexed_ea::form form = indexed_ea::decode( ext );
+		if ( form == indexed_ea::invalid )
+		{
+			return charge( 1 );
+		}
+		const bool pc = mode == 0x3b;
+		if ( form == indexed_ea::brief )
+		{
+			return pc ? charge( 5, 1 ) : charge( 3 );
+		}
+		static const int clocks[] = { 0, 7, 10, 12, 11, 13 };
+		static const int leads[] = { 0, 1, 1, 1, 3, 3 };
+		const int pc_add = pc && !(ext & 0x80);
+		const int null_bd = form == indexed_ea::displacement && (ext & 0x30) == 0x10;
+		return charge( clocks[form] + pc_add - null_bd, leads[form] + pc_add );
+	}
+
 	// Model short integer execution tails and LEA address calculation.
 	int issue( uae_u16 opcode, uae_u16 first, uae_u16 second )
 	{
 		if ( opcode >= 0x1000 && opcode < 0x4000 )
 		{
 			return move( opcode, first, second );
+		}
+		if ( alu_address( opcode ) )
+		{
+			return alu( opcode, first );
 		}
 		if ( (opcode & 0xb1f8) == 0x8100 )
 		{
