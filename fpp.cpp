@@ -2400,15 +2400,74 @@ static bool fpu_6888x(void)
 	return currprefs.fpu_model == 68881 || currprefs.fpu_model == 68882;
 }
 
-// One CPU clock. 68040 and 68060 cycle-exact code counts in half clocks.
-static evt_t fpu_timing_clock(void)
+// Keep the clock and pending sub-cycle units consistent with 060 CE integer code.
+static bool clocked_fpu060( )
 {
+#ifdef CPU_TESTER
+	return false;
+#else
+	return currprefs.cpu_cycle_exact && currprefs.cpu_model == 68060 &&
+		currprefs.fpu_model == 68060 && !currprefs.mmu_model &&
+		(currprefs.cpu_clock_multiplier >= 256 || (!currprefs.cpu_clock_multiplier && currprefs.cpu_frequency > 0));
+#endif
+}
+
+// Only the legacy multiplier path halves the configured clock unit.
+static evt_t fpu_timing_clock( )
+{
+	if ( clocked_fpu060( ) )
+	{
+		return currprefs.cpu_clock_multiplier >= 256 ?
+			(evt_t)( CYCLE_UNIT / (currprefs.cpu_clock_multiplier >> 8) ) : cpucycleunit;
+	}
 	return currprefs.cpu_model >= 68040 ? cpucycleunit * 2 : cpucycleunit;
 }
 
+// Include a partial chipset cycle when tracking adjacent FPU operations.
+static evt_t fpu_timing_now( )
+{
+#ifndef CPU_TESTER
+	if ( clocked_fpu060( ) )
+	{
+		return get_cycles( ) + ce020_cycle_remainder;
+	}
+#endif
+	return get_cycles( );
+}
+
+// M68060UM table 10-25. Add operand transfer and conversion costs for
+// native arithmetic and moves. Packed decimal is handled by the legacy path.
+static int fpu_operand060( uae_u32 opcode, uae_u16 extra )
+{
+	const int format = (extra >> 10) & 7;
+	if ( format == 3 || format == 7 )
+	{
+		return 0;
+	}
+	const int ea = opcode & 63;
+	const int op = (extra >> 13) == 3 ? 0 : (extra & 0x3f);
+	const bool integral = op == 1 || op == 3;
+	int clocks = format == 0 || format == 4 || format == 6 ? 3 : (format == 2 ? 2 : 0);
+	if ( ea < 8 )
+	{
+		clocks += integral ? 1 : 2;
+	}
+	else if ( ea == 60 )
+	{
+		clocks += format == 5;
+		clocks += op == 0x20 || op == 0x22 || op == 0x23 || op == 0x04 || op == 0x18 || op == 0x1a || op == 0x38;
+	}
+	else if ( !integral && ((ea >> 3) == 6 || ea == 56 || ea == 57 || ea == 59) )
+	{
+		++clocks;
+	}
+	return clocks;
+}
+
+// Capture the issue time of the current FPU instruction.
 static void fpu_timing_begin(void)
 {
-	fpu_timing_start = get_cycles();
+	fpu_timing_start = fpu_timing_now( );
 	if (fpu_busy_until > fpu_timing_start + FPU_TIMING_MAX_BUSY * fpu_timing_clock()) {
 		fpu_busy_until = 0;
 	}
@@ -2425,11 +2484,11 @@ static void fpu_timing_end(int cpu, int head, int tail)
 	if (after > release) {
 		release = after;
 	}
-	evt_t now = get_cycles();
+	evt_t now = fpu_timing_now( );
 	if (release > now) {
 		x_do_cycles((int)(release - now));
 	}
-	fpu_busy_until = get_cycles() + tail * clock;
+	fpu_busy_until = fpu_timing_now( ) + tail * clock;
 }
 
 // Wait for the FPU, then hold the CPU for cpu clocks: instructions that use
@@ -2525,6 +2584,10 @@ static void fpu_timing_arithmetic(uae_u32 opcode, uae_u16 extra)
 				cpu = 1;
 				head = 0;
 				tail = t->total060 >= 0 ? t->total060 - 1 : t->tail882;
+				if ( clocked_fpu060( ) && opclass == 2 && t->total060 >= 0 )
+				{
+					tail += fpu_operand060( opcode, extra );
+				}
 			}
 			if (dn && fpu_6888x()) {
 				cpu -= 5;
@@ -2542,6 +2605,10 @@ static void fpu_timing_arithmetic(uae_u32 opcode, uae_u16 extra)
 				cpu = fpu_fmove_out882[fmt];
 			} else {
 				cpu = fpu_model == 68040 ? 3 : (dn ? 3 : 1);
+				if ( clocked_fpu060( ) )
+				{
+					cpu = 1 + fpu_operand060( opcode, extra );
+				}
 			}
 			if (fpu_6888x()) {
 				if (fmt == 5 && (extra & 0x1c00) == 0x1c00) {

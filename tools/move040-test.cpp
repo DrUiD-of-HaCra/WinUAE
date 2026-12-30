@@ -63,6 +63,13 @@ int main( )
 	assert( indexed_ea::move060( 0x2184, 0x2915, 0 ) == 3 );
 	assert( indexed_ea::move060( 0x21b0, 0x2911, 0x2916 ) == 7 );
 	assert( indexed_ea::move060( 0x21b0, 0x2910, 0x2800 ) == 2 );
+	// Texture fetch to a postincrement framebuffer, and its register controls.
+	assert( indexed_ea::move060( 0x1af0, 0x3000, 0 ) == 1 );
+	assert( indexed_ea::move060( 0x1af0, 0x3120, 0 ) == 2 );
+	assert( indexed_ea::move060( 0x1ad0, 0, 0 ) == 1 );
+	assert( indexed_ea::move060( 0x1ac0, 0x3120, 0 ) == 0 );
+	assert( indexed_ea::move060( 0x1afc, 0x3120, 0 ) == 0 );
+	assert( indexed_ea::move060( 0x113c, 0, 0 ) == 1 );
 	exit_table68k( );
 	printf( "PASS 040/060 indexed MOVE, 040 pipeline, %d loads and %d stores\n", loads, stores );
 	return 0;

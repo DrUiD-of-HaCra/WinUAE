@@ -6389,8 +6389,8 @@ static void m68k_run_3ce (void)
 				if ( currprefs.cpu_model == 68060 )
 				{
 					changeuse060 op = change_table060[opcode];
-					const bool indexed_move = op.indexed && opcode >= 0x1000 && opcode < 0x4000;
-					const int extra = indexed_move && uncharged && !special ?
+					const bool move = opcode >= 0x1000 && opcode < 0x4000;
+					const int extra = move && uncharged && !special ?
 						indexed_ea::move060( opcode, ce_extensions040_060.index, ce_extensions040_060.second ) : 0;
 					extracycles += extra;
 					// The long multiply already paid its execution time. Keep

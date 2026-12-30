@@ -40,11 +40,23 @@ struct indexed_ea
 	{
 		const bool src = (opcode & 0x38) == 0x30 || (opcode & 63) == 0x3b;
 		const bool dst = (opcode & 0x1c0) == 0x180;
+		const bool memory_source = (opcode & 63) >= 16 && (opcode & 63) < 60;
+		const bool memory_target = (opcode & 0x1c0) >= 0x80;
+		const bool immediate = (opcode & 63) == 60;
+		int extra = memory_source && memory_target;
+		if ( immediate && (opcode & 0x1c0) >= 0x100 && (opcode & 0x1c0) <= 0x180 )
+		{
+			++extra;
+		}
+		if ( src || dst )
+		{
+			extra += extra060( decode( first ) );
+		}
 		if ( src && dst )
 		{
-			return 1 + extra060( decode( first ) ) + extra060( decode( second ) );
+			extra += extra060( decode( second ) );
 		}
-		return extra060( decode( first ) );
+		return extra;
 	}
 };
 
