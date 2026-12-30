@@ -9,6 +9,8 @@ struct extensions040_060
 	uae_u16 index;
 	uae_u16 multiply;
 	uae_u16 second;
+	int fpu_pending;
+	bool fpu_primary;
 };
 
 extern extensions040_060 ce_extensions040_060;
@@ -169,11 +171,14 @@ struct scoreboard060
 	uae_u16 fast[2];
 	uae_u16 slow[3];
 	uae_u16 blocked_at_primary;
+	uae_u16 fast_at_primary;
+	uae_u16 slow_at_primary;
 
-	// Only simple base references can enter the secondary pipe here.
+	// The secondary AGU uses the same scoreboard snapshot as the primary.
 	bool can_pair( const changeuse060 &op ) const
 	{
-		return !(op.base & blocked_at_primary);
+		return !(op.base & blocked_at_primary) && !(op.fast_index & fast_at_primary) &&
+			!(op.slow_index & slow_at_primary);
 	}
 
 	// Use the documented maximum penalties for a cache-hit sequence.
@@ -214,6 +219,8 @@ struct scoreboard060
 				advance( );
 			}
 			blocked_at_primary = base[0];
+			fast_at_primary = fast[0];
+			slow_at_primary = slow[0];
 			advance( );
 		}
 		base[0] = (base[0] & ~op.written) | op.delayed;

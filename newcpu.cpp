@@ -6302,6 +6302,7 @@ static void m68k_run_3ce (void)
 	struct regstruct *r = &regs;
 	bool exit = false;
 	// Only the previous unpaired primary can issue with this instruction.
+	const int register_fpu = -2;
 	TRY_VOLATILE int primary = -1;
 	TRY_VOLATILE int extracycles = 0;
 	// Keep the legacy 68040 fallback when no clock has been selected.
@@ -6355,12 +6356,25 @@ static void m68k_run_3ce (void)
 				}
 #endif
 				const uae_u32 before_fills = fast_data_fills;
+				const uae_u32 before_data = dcachelinecnt;
 				const int previous_primary = primary;
 				primary = -1;
 				const uae_u16 opcode = r->opcode;
 				const bool previous_fold = branch_folded060;
 				branch_folded060 = false;
+				// Include the unbilled integer clocks in FPU timestamps.
+				// They are still charged once by the four-clock loop below.
+				const bool fline = (opcode & 0xfe00) == 0xf200;
+				if ( fline )
+				{
+					ce_extensions040_060.fpu_pending = extracycles;
+					ce_extensions040_060.fpu_primary = false;
+				}
 				(*cpufunctbl_noret[r->opcode])(r->opcode);
+				if ( fline )
+				{
+					ce_extensions040_060.fpu_pending = 0;
+				}
 
 				const bool special = r->spcflags != 0;
 				if (r->spcflags) {
@@ -6382,7 +6396,10 @@ static void m68k_run_3ce (void)
 				{
 					bus = {};
 				}
-				const int refill = bus.request( fills );
+				// Both the direct and slow data-cache hit paths advance
+				// dcachelinecnt. Misses are accounted for separately above.
+				const bool access = estimate && before_data != dcachelinecnt;
+				const int refill = bus.request( fills, currprefs.cpu_model == 68060, access );
 				extracycles += refill;
 				const int before_issue = extracycles;
 				bool paired = false;
@@ -6393,9 +6410,14 @@ static void m68k_run_3ce (void)
 					const int extra = move && uncharged && !special ?
 						indexed_ea::move060( opcode, ce_extensions040_060.index, ce_extensions040_060.second ) : 0;
 					extracycles += extra;
+					if ( fline && ce_extensions040_060.fpu_primary && !special && !uncharged && (r->pcr & 1) )
+					{
+						primary = register_fpu;
+						history.issue( {}, false );
+					}
 					// The long multiply already paid its execution time. Keep
 					// only its 32-bit result for the following address calculation.
-					if ( op.multiply && !special && !(ce_extensions040_060.multiply & 0x400) &&
+					else if ( op.multiply && !special && !(ce_extensions040_060.multiply & 0x400) &&
 						m68k_getpci( ) == fetch_pc + cpudatatbl[opcode].length )
 					{
 						op.resolve( ce_extensions040_060 );
@@ -6407,10 +6429,18 @@ static void m68k_run_3ce (void)
 					{
 						op.resolve( ce_extensions040_060 );
 						// PCR.ESS controls dispatch, not address readiness.
-						if ( !refill && (r->pcr & 1) && issue_table060[opcode].eligible )
+						// Only the brief indexed format can participate in these
+						// single-cycle pairs. Full extensions remain serialized.
+						if ( !refill && (r->pcr & 1) && issue_table060[opcode].eligible &&
+							(!op.indexed || !(ce_extensions040_060.index & 0x100)) )
 						{
-							paired = previous_primary >= 0 && history.can_pair( op ) &&
-								issue_table060[previous_primary].pairs_with( issue_table060[opcode] );
+							// M68060UM table 10-4. Limit mixed pairs to register
+							// operands until shared memory accesses are modeled.
+							const issue060 &second = issue_table060[opcode];
+							paired = previous_primary == register_fpu ?
+								!second.memory && !second.base && !second.pc_relative && !second.indexed :
+								previous_primary >= 0 && history.can_pair( op ) &&
+									issue_table060[previous_primary].pairs_with( second, op.fast_index | op.slow_index );
 							if ( !paired )
 							{
 								primary = opcode;
@@ -6452,6 +6482,7 @@ static void m68k_run_3ce (void)
 			}
 		} CATCH(prb) {
 			primary = -1;
+			ce_extensions040_060.fpu_pending = 0;
 			bus_error();
 			if (r->spcflags) {
 				if (do_specialties(0))

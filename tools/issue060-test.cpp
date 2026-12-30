@@ -10,11 +10,11 @@
 #endif
 
 // Check the actual decoded register masks for a sequence of two opwords.
-static bool can_dispatch( uae_u16 first, uae_u16 second )
+static bool can_dispatch( uae_u16 first, uae_u16 second, uae_u16 ext = 0 )
 {
 	const issue060 a = issue060::decode( table68k[first] );
 	const issue060 b = issue060::decode( table68k[second] );
-	return a.pairs_with( b );
+	return (!b.indexed || !(ext & 0x100)) && a.pairs_with( b, b.indexed ? 1u << (ext >> 12) : 0 );
 }
 
 // Cover dependencies, forwarding, memory ports and primary-only instructions.
@@ -68,6 +68,13 @@ int main( )
 	assert( !can_dispatch( 0x5280, 0x223a ) ); // PC-relative
 	assert( !can_dispatch( 0x5280, 0x2230 ) ); // Indexed
 	assert( !can_dispatch( 0x5280, 0x2290 ) ); // Memory-to-memory
+	assert( can_dispatch( 0x5280, 0x2230, 0x3804 ) ); // D3 index
+	assert( !can_dispatch( 0x5280, 0x2230, 0x0804 ) ); // D0 index
+	assert( !can_dispatch( 0x5280, 0x2230, 0x3910 ) ); // Full format
+	assert( !can_dispatch( 0x2040, 0x2230, 0x3804 ) ); // A0 base
+	assert( !can_dispatch( 0x2011, 0x2230, 0x3804 ) ); // Two reads
+	assert( can_dispatch( 0x223a, 0x5280 ) ); // PC-relative primary
+	assert( !can_dispatch( 0x5280, 0x223b, 0x3804 ) ); // PC-relative secondary
 	exit_table68k( );
 	printf( "PASS issue060, %d eligible opcodes\n", count );
 	return 0;

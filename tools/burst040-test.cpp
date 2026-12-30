@@ -25,6 +25,19 @@ int main( )
 	assert( bus.request( 2 ) == 10 );
 	bus = {};
 	assert( bus.request( 3 ) == 12 );
+	bus = {};
+	assert( bus.request( 1, true ) == 4 );
+	bus.advance( 1 );
+	assert( bus.request( 0, true, false ) == 0 );
+	assert( bus.request( 0, true, true ) == 2 );
+	assert( bus.request( 0, true, true ) == 0 );
+	assert( bus.request( 1, true ) == 4 );
+	bus.advance( 1 );
+	assert( bus.request( 1, true ) == 6 );
+	bus.advance( 3 );
+	assert( bus.request( 2, true ) == 11 );
+	bus.advance( 1 );
+	assert( bus.request( 0, false, true ) == 0 );
 	puts( "PASS Fast RAM burst overlap" );
 	return 0;
 }

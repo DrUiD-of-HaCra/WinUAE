@@ -451,6 +451,11 @@ uae_u32 REGPARAM2 get_disp_ea_020 (uae_u32 base, int idx)
 uae_u32 REGPARAM2 x_get_disp_ea_020 (uae_u32 base, int idx)
 {
 	uae_u16 dp = x_next_iword ();
+	// 060 FPU operands use the generic coprocessor EA reader.
+	if ( currprefs.cpu_cycle_exact && currprefs.cpu_model == 68060 && !currprefs.mmu_model )
+	{
+		ce_extensions040_060.index = dp;
+	}
 	int reg = (dp >> 12) & 15;
 	int cycles = 0;
 	uae_u32 v;

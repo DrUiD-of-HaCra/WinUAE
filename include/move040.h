@@ -170,6 +170,64 @@ struct pipeline040
 		return charge( clocks[form] + pc_add - null_bd, leads[form] + pc_add );
 	}
 
+	// MC68040UM 10.6. CMPA.W uses the CMPA.L estimate. Distinguish the
+	// address-register arithmetic and quick forms from register ALU costs.
+	int compare_address( uae_u16 opcode, uae_u16 ext )
+	{
+		const int group = opcode >> 12;
+		const int mode = opcode & 63;
+		const int ea = mode >> 3;
+		const bool control = (opcode & 0xc0) == 0xc0;
+		const bool compare = group == 11;
+		const bool quick = group == 5 && !control;
+		const bool address = (group == 9 || group == 13) && control;
+		if ( !address && !quick && !(compare && (control || !(opcode & 0x100))) )
+		{
+			return charge( 1 );
+		}
+		if ( (quick && (mode >= 58 || (ea == 1 && !(opcode & 0xc0)))) ||
+			mode > 60 || (!control && compare && ea == 1 && !(opcode & 0xc0)) )
+		{
+			return charge( 1 );
+		}
+		if ( ea == 6 || mode == 59 )
+		{
+			const indexed_ea::form form = indexed_ea::decode( ext );
+			if ( form == indexed_ea::invalid )
+			{
+				return charge( 1 );
+			}
+			if ( form == indexed_ea::brief )
+			{
+				const int clocks = mode == 59 ? 5 + address : (address ? 5 : 3);
+				return charge( clocks, mode == 59, address );
+			}
+			static const int leads[] = { 0, 1, 1, 1, 3, 3 };
+			static const int costs[][6] = {
+				{ 0, 7, 9, 10, 10, 11 }, // CMP, CMPA
+				{ 0, 8, 10, 11, 11, 12 }, // ADDA, SUBA
+				{ 0, 8, 10, 12, 11, 13 } // ADDQ, SUBQ
+			};
+			const int pc = mode == 59 && !(ext & 0x80);
+			const int null_bd = form == indexed_ea::displacement && (ext & 0x30) == 0x10;
+			return charge( costs[quick ? 2 : address][form] + pc - null_bd, leads[form] + pc, address );
+		}
+		if ( mode == 58 )
+		{
+			return charge( 3 + address, 2, address );
+		}
+		if ( ea >= 3 && ea <= 5 && (address || quick || control) )
+		{
+			return charge( 2 + address, 1, address );
+		}
+		// The Dn and An rows differ between ADDA and SUBA.
+		if ( address && (ea >= 2 || ea == (group == 9)) )
+		{
+			return charge( 2, 0, 1 );
+		}
+		return charge( 1 );
+	}
+
 	// Model short integer execution tails and LEA address calculation.
 	int issue( uae_u16 opcode, uae_u16 first, uae_u16 second )
 	{
@@ -213,7 +271,7 @@ struct pipeline040
 				}
 			}
 		}
-		return charge( 1 );
+		return compare_address( opcode, first );
 	}
 };
 

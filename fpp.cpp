@@ -2299,6 +2299,8 @@ static void trace_t0_68040(void)
 
 #ifndef CPU_TESTER
 
+#include "changeuse060.h"
+
 #define FPU_TIMING_MAX_BUSY 4096
 
 static evt_t fpu_timing_start, fpu_busy_until;
@@ -2400,39 +2402,58 @@ static bool fpu_6888x(void)
 	return currprefs.fpu_model == 68881 || currprefs.fpu_model == 68882;
 }
 
-// Keep the clock and pending sub-cycle units consistent with 060 CE integer code.
+// Use the configured integer clock only for a matching on-chip FPU.
+static bool clocked_fpu040_060( )
+{
+	return currprefs.cpu_cycle_exact && (currprefs.cpu_model == 68040 || currprefs.cpu_model == 68060) &&
+		currprefs.fpu_model == currprefs.cpu_model && !currprefs.mmu_model &&
+		(currprefs.cpu_clock_multiplier >= 256 || (!currprefs.cpu_clock_multiplier && currprefs.cpu_frequency > 0));
+}
+
+// Restrict operand and dual-issue estimates to the 060.
 static bool clocked_fpu060( )
 {
-#ifdef CPU_TESTER
-	return false;
-#else
-	return currprefs.cpu_cycle_exact && currprefs.cpu_model == 68060 &&
-		currprefs.fpu_model == 68060 && !currprefs.mmu_model &&
-		(currprefs.cpu_clock_multiplier >= 256 || (!currprefs.cpu_clock_multiplier && currprefs.cpu_frequency > 0));
-#endif
+	return currprefs.cpu_model == 68060 && clocked_fpu040_060( );
 }
 
 // Only the legacy multiplier path halves the configured clock unit.
 static evt_t fpu_timing_clock( )
 {
-	if ( clocked_fpu060( ) )
+	if ( clocked_fpu040_060( ) )
 	{
-		return currprefs.cpu_clock_multiplier >= 256 ?
-			(evt_t)( CYCLE_UNIT / (currprefs.cpu_clock_multiplier >> 8) ) : cpucycleunit;
+		const int unit = currprefs.cpu_clock_multiplier >= 256 ?
+			CYCLE_UNIT / (currprefs.cpu_clock_multiplier >> 8) : cpucycleunit;
+		return unit > 0 ? unit : 1;
 	}
 	return currprefs.cpu_model >= 68040 ? cpucycleunit * 2 : cpucycleunit;
 }
 
-// Include a partial chipset cycle when tracking adjacent FPU operations.
+// Include both the partial chipset cycle and unbilled integer clocks.
 static evt_t fpu_timing_now( )
 {
-#ifndef CPU_TESTER
-	if ( clocked_fpu060( ) )
+	if ( clocked_fpu040_060( ) )
 	{
-		return get_cycles( ) + ce020_cycle_remainder;
+		return get_cycles( ) + ce020_cycle_remainder + ce_extensions040_060.fpu_pending * fpu_timing_clock( );
 	}
-#endif
 	return get_cycles( );
+}
+
+// Decode precision-specific variants before calculating operand costs.
+static int fpu_timing_opmode( int opmode );
+
+// Use the index extension already consumed by the coprocessor EA reader.
+static int fpu_address060( int ea, bool integral = false )
+{
+	if ( (ea >> 3) == 6 || ea == 59 )
+	{
+		const uae_u16 index = ce_extensions040_060.index;
+		if ( index & 0x100 )
+		{
+			return (index & 3) ? 4 : 2;
+		}
+		return integral ? 0 : 1;
+	}
+	return !integral && (ea == 56 || ea == 57) ? 1 : 0;
 }
 
 // M68060UM table 10-25. Add operand transfer and conversion costs for
@@ -2445,7 +2466,7 @@ static int fpu_operand060( uae_u32 opcode, uae_u16 extra )
 		return 0;
 	}
 	const int ea = opcode & 63;
-	const int op = (extra >> 13) == 3 ? 0 : (extra & 0x3f);
+	const int op = (extra >> 13) == 3 ? 0 : fpu_timing_opmode( extra & 0x7f );
 	const bool integral = op == 1 || op == 3;
 	int clocks = format == 0 || format == 4 || format == 6 ? 3 : (format == 2 ? 2 : 0);
 	if ( ea < 8 )
@@ -2457,9 +2478,9 @@ static int fpu_operand060( uae_u32 opcode, uae_u16 extra )
 		clocks += format == 5;
 		clocks += op == 0x20 || op == 0x22 || op == 0x23 || op == 0x04 || op == 0x18 || op == 0x1a || op == 0x38;
 	}
-	else if ( !integral && ((ea >> 3) == 6 || ea == 56 || ea == 57 || ea == 59) )
+	else
 	{
-		++clocks;
+		clocks += fpu_address060( ea, integral );
 	}
 	return clocks;
 }
@@ -2509,7 +2530,8 @@ static void fpu_timing_cond(int c6888x, int c040)
 	}
 }
 
-static int fpu_timing_opmode(int opmode)
+// Map single and double precision operations to the timing table.
+static int fpu_timing_opmode( int opmode )
 {
 	// 68040/68060 single and double precision rounding variants
 	switch (opmode)
@@ -2593,6 +2615,10 @@ static void fpu_timing_arithmetic(uae_u32 opcode, uae_u16 extra)
 				cpu -= 5;
 			}
 			fpu_timing_end(cpu, head, tail);
+			if ( opclass == 0 && t->total060 > 0 && clocked_fpu060( ) )
+			{
+				ce_extensions040_060.fpu_primary = true;
+			}
 			return;
 		}
 		case 3:
@@ -2624,12 +2650,21 @@ static void fpu_timing_arithmetic(uae_u32 opcode, uae_u16 extra)
 		case 4:
 		case 5:
 		{
-			// FMOVE(M) control registers, Table 8-6
+			// Control transfers serialize with preceding arithmetic.
+			const int n = ((extra >> 12) & 1) + ((extra >> 11) & 1) + ((extra >> 10) & 1);
+			if ( clocked_fpu060( ) && n )
+			{
+				const bool read_control = opclass == 5;
+				const int ea = opcode & 63;
+				const int address = ea < 16 ? 2 : (ea == 60 ? 1 : fpu_address060( ea ));
+				const int single = (read_control ? 2 : 6) + address;
+				fpu_timing_sync( n > 1 ? (read_control ? 5 : 7) : single );
+				return;
+			}
 			if (!fpu_6888x()) {
 				fpu_timing_sync(0);
 				return;
 			}
-			int n = ((extra >> 12) & 1) + ((extra >> 11) & 1) + ((extra >> 10) & 1);
 			int cpu;
 			if ((opcode & 0x30) == 0) {
 				// Dn or An
@@ -2657,7 +2692,8 @@ static void fpu_timing_arithmetic(uae_u32 opcode, uae_u16 extra)
 			if (fpu_model == 68040) {
 				fpu_timing_sync(2 + 2 * n);
 			} else if (fpu_model == 68060) {
-				fpu_timing_sync(1 + 3 * n);
+				const int address = clocked_fpu060( ) ? fpu_address060( opcode & 63 ) : 0;
+				fpu_timing_sync( 1 + 3 * n + address );
 			} else {
 				int cpu = (extra & 0x2000) ? 37 + 25 * n : 35 + 31 * n;
 				if (extra & 0x0800) {

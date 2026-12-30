@@ -20,6 +20,26 @@ int main( )
 	for ( int i = 0; i < 65536; ++i )
 	{
 		const instr &op = table68k[i];
+		// Check the address modes shared by both sizes of address operations.
+		const bool addr = op.mnemo == i_ADDA || op.mnemo == i_SUBA;
+		const bool cmp = op.mnemo == i_CMP || op.mnemo == i_CMPA;
+		const bool quick = (i >> 12) == 5 && (i & 0xc0) != 0xc0;
+		const amodes mode = quick ? op.dmode : op.smode;
+		if ( (addr || cmp || quick) && (mode == Ad8r || mode == PC8r) )
+		{
+			pipeline040 check = {};
+			const bool pc = mode == PC8r;
+			const bool long_address = addr && !quick;
+			assert( check.issue( i, 0x3004, 0 ) == (pc ? 4 + long_address : (long_address ? 4 : 2)) );
+			check = {};
+			assert( check.issue( i, 0x3910, 0 ) == 5 + long_address + quick + pc );
+			check = {};
+			assert( check.issue( i, 0x3911, 0 ) == 8 + long_address + quick + pc );
+			check = {};
+			assert( check.issue( i, 0x39a0, 0 ) == 6 + long_address + quick );
+			check = {};
+			assert( check.issue( i, 0x3914, 0 ) == 0 );
+		}
 		const bool binary = op.mnemo == i_ADD || op.mnemo == i_SUB || op.mnemo == i_AND ||
 			op.mnemo == i_OR || op.mnemo == i_EOR;
 		const bool source = op.smode == Ad8r || op.smode == PC8r || op.smode == PC16;
@@ -68,6 +88,17 @@ int main( )
 			}
 		}
 	}
+	pipeline040 control = {};
+	assert( control.issue( 0xd1c0, 0, 0 ) == 1 ); // ADDA.L D0,A0
+	assert( control.issue( 0xd1c8, 0, 0 ) == 0 ); // ADDA.L A0,A0
+	assert( control.issue( 0x91c8, 0, 0 ) == 1 ); // SUBA.L A0,A0
+	assert( control.issue( 0x91c0, 0, 0 ) == 0 ); // SUBA.L D0,A0
+	assert( control.issue( 0xb1e8, 0, 0 ) == 1 ); // CMPA.L (d16,A0),A0
+	assert( control.issue( 0x52a8, 0, 0 ) == 1 ); // ADDQ.L #1,(d16,A0)
+	assert( control.issue( 0x5398, 0, 0 ) == 1 ); // SUBQ.L #1,(A0)+
+	assert( control.issue( 0x51c8, 0, 0 ) == 0 ); // DBRA
+	assert( control.issue( 0x51f0, 0, 0 ) == 0 ); // SF
+	assert( control.issue( 0xb108, 0, 0 ) == 0 ); // CMPM
 	assert( loads == 192 && stores == 192 );
 	pipeline040 pipe = {};
 	assert( pipe.issue( 0xc100, 0, 0 ) == 2 );

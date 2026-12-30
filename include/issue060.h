@@ -13,6 +13,8 @@ struct issue060
 	uae_u16 execute_result;
 	uae_u16 address_result;
 	bool eligible;
+	bool indexed;
+	bool pc_relative;
 	bool memory;
 	bool move_bypass;
 	bool store_long;
@@ -28,10 +30,17 @@ struct issue060
 		return 0;
 	}
 
-	// Decode one simple memory reference. Indexed and PC-relative forms
-	// are excluded because the opcode alone cannot describe every case.
+	// Resolve the brief index register after execution using the extension
+	// already read by the core. PC-relative operands can only issue first.
 	bool address( amodes mode, int reg )
 	{
+		indexed = mode == Ad8r || mode == PC8r;
+		pc_relative = mode == PC16 || mode == PC8r;
+		if ( indexed || pc_relative )
+		{
+			base = pc_relative ? 0 : direct( Areg, reg );
+			return true;
+		}
 		if ( mode != Aind && mode != Aipi && mode != Apdi && mode != Ad16 )
 		{
 			return false;
@@ -133,13 +142,13 @@ struct issue060
 	}
 
 	// Apply the shared data port, base register and execution input tests.
-	bool pairs_with( const issue060 &second ) const
+	bool pairs_with( const issue060 &second, uae_u16 index = 0 ) const
 	{
-		if ( !eligible || !second.eligible || (memory && second.memory) )
+		if ( !eligible || !second.eligible || second.pc_relative || (memory && second.memory) )
 		{
 			return false;
 		}
-		if ( (address_result | execute_result) & second.base )
+		if ( (address_result | execute_result) & (second.base | index) )
 		{
 			return false;
 		}
