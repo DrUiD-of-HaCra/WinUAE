@@ -1607,6 +1607,13 @@ static inline void reset_data_buffer(void)
 #endif
 #if defined(CPU_i386) || defined(CPU_x86_64)
 #include "codegen_x86.cpp"
+#if defined(WINUAE_HYPERJIT_PROFILE) && defined(CPU_x86_64) && defined(UAE)
+#define HYPERJIT_X64
+#if defined(_WIN64)
+#include <windows.h>
+#endif
+#include "hyperjit_profile.h"
+#endif
 #endif
 
 
@@ -4033,6 +4040,12 @@ static inline void writemem(int address, int source, int offset, int size, int t
 
 	/* Step 4: Call */
 	raw_dec_sp(STACK_SHADOW_SPACE);
+#ifdef HYPERJIT_X64
+	if ( hyper_current )
+	{
+		hyper_count( &hyper_current->bank );
+	}
+#endif
 	raw_call_r(hw_f);
 	raw_inc_sp(STACK_SHADOW_SPACE);
 
@@ -4191,6 +4204,12 @@ static inline void readmem(int address, int dest, int offset, int size, int tmp)
 
 	/* Step 4: Call */
 	raw_dec_sp(STACK_SHADOW_SPACE);
+#ifdef HYPERJIT_X64
+	if ( hyper_current )
+	{
+		hyper_count( &hyper_current->bank );
+	}
+#endif
 	raw_call_r(hw_f);
 	raw_inc_sp(STACK_SHADOW_SPACE);
 
@@ -5645,6 +5664,12 @@ static bool jit_sets_fpu_state(uae_u32 opcode)
 	}
 }
 
+#if defined(WINUAE_HYPERJIT_COPY) && defined(_WIN64) && defined(CPU_x86_64) && !USE_MATCH && !defined(WINUAE_HYPERJIT_PROFILE)
+#define HYPERJIT_COPY_X64
+#include <windows.h>
+#include "hyperjit_copy.h"
+#endif
+
 void compile_block(cpu_history *pc_hist, int blocklen, int totcycles)
 {
 	if (cache_enabled && compiled_code && currprefs.cpu_model >= 68020) {
@@ -5794,6 +5819,9 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 		set_dhtu(bi,bi->direct_handler);
 		bi->status=BI_COMPILING;
 		current_block_start_target= JITPTR get_target();
+#ifdef HYPERJIT_X64
+		hyper_current = NULL;
+#endif
 	
 		log_startblock();
 
@@ -5818,6 +5846,9 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 		else {
 			reg_alloc_run=0;
 			next_pc_p=0;
+#ifdef HYPERJIT_X64
+			hyper_begin( get_virtual_compile_pc( (uintptr) pc_hist[0].location ), blocklen );
+#endif
 			taken_pc_p=0;
 			branch_cc=0; // Only to be initialized. Will be set together with next_pc_p
 
@@ -5848,6 +5879,9 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 			}
 #endif
 
+#ifdef HYPERJIT_COPY_X64
+			const uintptr copy_body = copy_prefix( pc_hist, blocklen, scaled_cycles( totcycles ), bi );
+#endif
 			for (i=0;i<blocklen && get_target_noopt() < MAX_COMPILE_PTR;i++) {
 				cpuop_func **cputbl;
 				compop_func **comptbl;
@@ -6008,6 +6042,12 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 						compemu_raw_mov_l_mi(JITPTR &regs.instruction_pc, m68k_pc);
 					}
 					raw_dec_sp(STACK_SHADOW_SPACE);
+#ifdef HYPERJIT_X64
+					if ( hyper_current )
+					{
+						hyper_count( &hyper_current->fallback );
+					}
+#endif
 					compemu_raw_call(JITPTR cputbl[opcode]);
 					raw_inc_sp(STACK_SHADOW_SPACE);
 #ifdef PROFILE_UNTRANSLATED_INSNS
@@ -6096,6 +6136,15 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 				skip_long();
 
 				/* predicted outcome */
+#if defined(HYPERJIT_X64) && defined(_WIN64)
+				if ( hyper_current && hyper_worker )
+				{
+					hyper_current->target1 = get_virtual_compile_pc( t1 );
+					hyper_current->target2 = get_virtual_compile_pc( t2 );
+					hyper_current->first_offset = (uae_u32) ((uintptr) get_target( ) - hyper_current->address);
+					hyper_count( &hyper_current->first );
+				}
+#endif
 				tbi=get_blockinfo_addr_new((void*)t1,1);
 				match_states(tbi);
 #ifdef UAE
@@ -6106,7 +6155,20 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 				compemu_raw_jcc_l_oponly(NATIVE_CC_EQ);
 #endif
 				tba=(uae_u32*)get_target();
+#ifdef HYPERJIT_COPY_X64
+				// Skip the selector on the original local self-edge. Preserve normal repatching.
+				const uintptr self_target = copy_body && t1 == (uintptr) pc_hist[0].location
+					? copy_body : get_handler( t1 );
+				emit_jmp_target( (uae_u32) self_target );
+#else
 				emit_jmp_target(JITPTR get_handler(t1));
+#endif
+#if defined(HYPERJIT_X64) && defined(_WIN64)
+				if ( hyper_current && hyper_worker )
+				{
+					hyper_count( &hyper_current->stop1 );
+				}
+#endif
 	#if X86_TARGET_64BIT
 				raw_mov_q_mi((uintptr)&regs.pc_p, t1);
 #else
@@ -6119,6 +6181,12 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 				align_target(align_jumps);
 				/* not-predicted outcome */
 				write_jmp_target(branchadd, (cpuop_func *)get_target());
+#if defined(HYPERJIT_X64) && defined(_WIN64)
+				if ( hyper_current && hyper_worker )
+				{
+					hyper_current->second_offset = (uae_u32) ((uintptr) get_target( ) - hyper_current->address);
+				}
+#endif
 				live=tmp; /* Ouch again */
 				tbi=get_blockinfo_addr_new((void*)t2,1);
 				match_states(tbi);
@@ -6133,6 +6201,12 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 #endif
 				tba=(uae_u32*)get_target();
 				emit_jmp_target(JITPTR get_handler(t2));
+#if defined(HYPERJIT_X64) && defined(_WIN64)
+				if ( hyper_current && hyper_worker )
+				{
+					hyper_count( &hyper_current->stop2 );
+				}
+#endif
 	#if X86_TARGET_64BIT
 				raw_mov_q_mi((uintptr)&regs.pc_p, t2);
 #else
@@ -6267,6 +6341,12 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 #endif
 
 		current_cache_size += JITPTR get_target() - JITPTR current_compile_p;
+#ifdef HYPERJIT_X64
+		if ( hyper_current )
+		{
+			hyper_snapshot( pc_hist, (const uae_u8 *) current_block_start_target );
+		}
+#endif
 
 #ifdef JIT_DEBUG
 		bi->direct_handler_size = get_target() - (uae_u8 *)current_block_start_target;
@@ -6310,6 +6390,12 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 		compemu_raw_cmp_l_mi(JITPTR &regs.pc_p, JITPTR pc_hist[0].location);
 #endif
 		compemu_raw_jnz(JITPTR popall_cache_miss);
+#ifdef HYPERJIT_X64
+		if ( hyper_current )
+		{
+			hyper_count( &hyper_current->dispatch );
+		}
+#endif
 		comp_pc_p=(uae_u8*)pc_hist[0].location;
 
 		bi->status=BI_FINALIZING;
@@ -6318,6 +6404,13 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 		flush(1);
 
 		compemu_raw_jmp(JITPTR bi->direct_handler);
+#ifdef HYPERJIT_X64
+		if ( hyper_current )
+		{
+			hyper_current->stub = (uae_u32) ((uintptr) get_target( ) - hyper_current->address);
+			hyper_current = NULL;
+		}
+#endif
 
 		flush_cpu_icache((void *)current_block_start_target, (void *)target);
 		current_compile_p=get_target();

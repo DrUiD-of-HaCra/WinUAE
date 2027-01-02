@@ -5290,6 +5290,14 @@ static void do_find(TrapContext *ctx, Unit *unit, dpacket *packet, int mode, int
 	TRACE((_T("fh=%x lock=%x name=%x\n"), fh, lock, name));
 	DUMPLOCK(ctx, unit, lock);
 
+#if defined(WINUAE_HYPERJIT_COPY) && defined(_WIN64) && defined(CPU_x86_64) && defined(JIT) && !defined(WINUAE_HYPERJIT_PROFILE)
+	if ( create == 2 )
+	{
+		// Select the next private benchmark path before the guest starts its clock.
+		extern void hyperjit_copy_marker( const TCHAR *name );
+		hyperjit_copy_marker( bstr( ctx, unit, name ) );
+	}
+#endif
 	aino = find_aino(ctx, unit, lock, bstr(ctx, unit, name), &err);
 
 	if (aino == 0 || (err != 0 && err != ERROR_OBJECT_NOT_AROUND)) {
